@@ -159,12 +159,16 @@ def verify() -> int:
         errors.append("Missing manuscript/main.log.")
     else:
         log_txt = log_path.read_text(errors="replace")
+        if "LaTeX Font Warning:" in log_txt:
+            errors.append("LaTeX Font Warning found in main.log.")
         for m in re.finditer(r"Overfull \\hbox \(([0-9.]+)pt too wide\)", log_txt):
             pts = float(m.group(1))
-            if pts > 3.0:
-                errors.append(f"Severe Overfull \\hbox ({pts:.2f}pt > 3.0pt) in main.log.")
-        if "Underfull \\hbox (badness 10000)" in log_txt:
-            errors.append("Severe Underfull \\hbox (badness 10000) found in main.log.")
+            if pts > 0.0:
+                errors.append(f"Overfull \\hbox ({pts:.2f}pt) found in main.log.")
+        if "Underfull \\vbox" in log_txt:
+            errors.append("Underfull \\vbox warning found in main.log.")
+        if "Underfull \\hbox" in log_txt:
+            errors.append("Underfull \\hbox warning found in main.log.")
         if re.search(r"Warning:.*(Undefined|Citation|Reference)", log_txt):
             errors.append("Undefined citation or reference warning in main.log.")
 
@@ -207,6 +211,14 @@ def verify() -> int:
         errors.append("Pseudo-replicated n=50 p/q-value token (10^{-14}/10^{-15}) found in main.tex.")
     if "https://github.com/dashitongzhi/SPIC-MAS" not in tex_txt:
         errors.append("Missing GitHub URL https://github.com/dashitongzhi/SPIC-MAS in main.tex.")
+    if "-1.5, 1.5" not in tex_txt:
+        errors.append("Missing [-1.5, 1.5] Euler state box clamping in main.tex.")
+    if "-0.8, 0.8" not in tex_txt:
+        errors.append("Missing Unif[-0.8, 0.8] dual-initial-state contraction protocol in main.tex.")
+    if r"\omega_{\mathrm{jac}} = 0.90" not in tex_txt:
+        errors.append("Missing explicit \\omega_{\\mathrm{jac}} = 0.90 damped Jacobi factor in main.tex.")
+    if r"\lceil k / \min(B_{\mathrm{rnd}}, k) \rceil" not in tex_txt:
+        errors.append("Missing exact per-round quota q_b formula in main.tex.")
 
     # 9. Exact CSV-to-manuscript numerical consistency checks (v3)
     df_coh = pd.read_csv(RESULTS_V3_DIR / "xenium_cohorts_summary_v3.csv")
