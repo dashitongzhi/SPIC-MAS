@@ -52,9 +52,9 @@ COHORT_PRETTY: Dict[str, str] = {
 METHOD_STYLE: Dict[str, Tuple[str, str, str, float, str]] = {
     "SPIC-MAS": ("#1D3557", "o", "-", 2.35, "SPIC-MAS (Ours)"),
     "Primal_Only_SPIC": ("#264653", "d", "-.", 1.65, "Primal-Only SPIC"),
-    "OutDegree_Excl18": ("#2A9D8F", "s", "--", 1.85, "Out-Degree (18$\\mu$m)"),
+    "OutDegree_Excl18": ("#2A9D8F", "s", "--", 1.85, "Out-Degree ($18\\,\\mu$m)"),
     "OutDegree_Centrality": ("#52B788", "s", ":", 1.45, "Out-Degree (Raw)"),
-    "CellChat_Excl18": ("#E76F51", "p", "--", 1.60, "CellChat (18$\\mu$m)"),
+    "CellChat_Excl18": ("#E76F51", "p", "--", 1.60, "CellChat ($18\\,\\mu$m)"),
     "CellChat_LR_Hub": ("#F4A261", "p", "-.", 1.45, "CellChat (Raw)"),
     "Fiedler_Spectral_Pinning": ("#0077B6", "P", "--", 1.70, "Fiedler Spectral"),
     "PageRank_Centrality": ("#457B9D", "^", ":", 1.45, "PageRank"),
@@ -90,27 +90,30 @@ def _draw_box(
     body: str,
     fc: str,
     ec: str,
+    header_h: float = 0.088,
 ) -> None:
     box = FancyBboxPatch(
         (x, y),
         w,
         h,
-        boxstyle="round,pad=0.012,rounding_size=0.018",
+        boxstyle="round,pad=0.010,rounding_size=0.018",
         facecolor=fc,
         edgecolor=ec,
-        linewidth=1.25,
+        linewidth=1.35,
     )
     ax.add_patch(box)
-    ax.text(x + w / 2.0, y + h - 0.026, title, ha="center", va="top", fontsize=8.0, fontweight="bold", color=ec)
-    ax.text(x + w / 2.0, y + (h - 0.042) / 2.0, body, ha="center", va="center", fontsize=6.6, color="#222222", linespacing=1.28)
+    sep_y = y + h - header_h
+    ax.plot([x + 0.008, x + w - 0.008], [sep_y, sep_y], color=ec, lw=0.65, alpha=0.35)
+    ax.text(x + w / 2.0, sep_y + header_h * 0.46, title, ha="center", va="center", fontsize=8.3, fontweight="bold", color=ec)
+    ax.text(x + w / 2.0, y + (h - header_h) * 0.49, body, ha="center", va="center", fontsize=7.15, color="#1F242B", linespacing=1.34)
 
 
-def _draw_ortho_arrow(ax: plt.Axes, pts: List[tuple], color: str = "#333333", lw: float = 1.25, ls: str = "-") -> None:
+def _draw_ortho_arrow(ax: plt.Axes, pts: List[tuple], color: str = "#333333", lw: float = 1.35, ls: str = "-") -> None:
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     if len(pts) > 2:
         ax.plot(xs[:-1], ys[:-1], color=color, linewidth=lw, linestyle=ls, solid_capstyle="round")
-    ax.annotate("", xy=pts[-1], xytext=pts[-2], arrowprops=dict(arrowstyle="-|>,head_length=0.45,head_width=0.28", color=color, lw=lw, ls=ls))
+    ax.annotate("", xy=pts[-1], xytext=pts[-2], arrowprops=dict(arrowstyle="-|>,head_length=0.48,head_width=0.30", color=color, lw=lw, ls=ls))
 
 
 def make_p4_fig1_spatial_pinning(df_coh: pd.DataFrame, df_acc: pd.DataFrame) -> None:
@@ -120,23 +123,23 @@ def make_p4_fig1_spatial_pinning(df_coh: pd.DataFrame, df_acc: pd.DataFrame) -> 
     min_lr, max_lr = int(df_coh["n_active_lr"].min()), int(df_coh["n_active_lr"].max())
     r48_err = float(df_acc[df_acc["n_probes"] == 48]["rel_trace_error"].mean()) * 100.0
 
-    fig, ax = plt.subplots(figsize=(11.0, 3.6))
+    fig, ax = plt.subplots(figsize=(11.2, 3.55))
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     ax.axis("off")
 
     _draw_box(
-        ax, 0.02, 0.46, 0.19, 0.48,
+        ax, 0.018, 0.455, 0.192, 0.485,
         "1. Pan-Cancer Xenium Atlas",
-        f"{n_coh} Tissues (N = {total_cells:,})\n"
+        f"{n_coh} Tissues ($N$ = {total_cells:,})\n"
         f"10 Cancer + 2 Healthy Ref.\n"
-        f"$k$-NN ($r\\leq 50\\,\\mu$m, $k\\leq 16$)\n"
-        f"$|E| = {total_edges/1e6:.2f}$M directed edges\n"
+        f"Directed $k$-NN ($r\\leq 50\\,\\mu$m, $k\\leq 16$)\n"
+        f"$|E|$ = {total_edges/1e6:.2f}M paracrine edges\n"
         f"{min_lr}–{max_lr} active L–R axes/slide",
         fc="#F4F7FA", ec="#1D3557",
     )
     _draw_box(
-        ax, 0.265, 0.46, 0.225, 0.48,
+        ax, 0.262, 0.455, 0.230, 0.485,
         "2. Grounded & Block M-Matrices",
         "Paracrine $W_{\\mathrm{LR},ij} \\propto L_j R_i K_\\sigma(d_{ij})$\n"
         "Scalar: $M(\\mathcal{P})=(1+\\eta)I-W_{\\mathrm{LR}}+gD_{\\mathcal{P}}$\n"
@@ -145,48 +148,49 @@ def make_p4_fig1_spatial_pinning(df_coh: pd.DataFrame, df_acc: pd.DataFrame) -> 
         fc="#EEF6F2", ec="#1B4332",
     )
     _draw_box(
-        ax, 0.545, 0.46, 0.215, 0.48,
+        ax, 0.544, 0.455, 0.218, 0.485,
         "3. Contractive TME Plant",
         "$\\dot{X} = \\alpha(W_{\\mathrm{LR}}\\phi(\\beta X)K^\\top - (1+\\eta)X)$\n"
         "$\\quad\\; + gD_{\\mathcal{P}}(X_{\\mathrm{ref}} - X)$\n"
         "Thm. 1: $\\mu_{\\infty,v}(J_{\\mathcal{P}}) < 0$ global ISS\n"
-        "Thm. 3: $\\pm 30\\%$ noise / dropout\n"
-        "stability bounds via $\\Delta W_\\infty / \\eta$",
+        "Thm. 3: $\\pm$30% noise & dropout\n"
+        "stability bounds ($\\Delta W_\\infty / \\eta$)",
         fc="#FDF3EC", ec="#9C4221",
     )
     _draw_box(
-        ax, 0.815, 0.46, 0.165, 0.48,
+        ax, 0.814, 0.455, 0.168, 0.485,
         "4. Certified Readout",
         "Harmonic $\\mu_{\\mathrm{res}}$ & $\\lambda_{\\min}(\\mathcal{S}_\\Xi)$\n"
-        "Tumor/Imm/CAF flip %\n"
+        "Tumor/Imm/CAF sign flip %\n"
         "Energy-optimal Pareto $E_u$\n"
         "Blind CAF niche discovery\n"
         "$\\mathcal{O}(|E|KR)$ A100 $10^6$ cells",
         fc="#F6F2F9", ec="#4A1D6E",
     )
     _draw_box(
-        ax, 0.21, 0.04, 0.61, 0.26,
-        "5. Matrix-Free Primal-Adjoint GPU Hutchinson-Jacobi Resolvent Oracle (Thms. 2 & 4)",
-        f"Rademacher probes $Z \\in \\{{\\pm 1\\}}^{{N\\times d\\times R}}$ ($R=48$, {r48_err:.2f}% err) $\\to$ Jacobi $Y \\approx M^{{-1}}Z,\\; \\tilde{{Y}} \\approx M^{{-\\top}}Z$\n"
-        "Thm. 2 $M$-matrix weak submodularity + Woodbury gain selects $\\mathcal{P}$ with $r_{\\mathrm{ex}}=18\\,\\mu$m repulsion",
+        ax, 0.205, 0.035, 0.620, 0.275,
+        "5. Matrix-Free Primal–Adjoint GPU Hutchinson–Jacobi Resolvent Oracle (Thms. 2 & 4)",
+        f"Rademacher probes $Z \\in \\{{\\pm 1\\}}^{{N\\times d\\times R}}$ ($R=48$, {r48_err:.2f}% err) $\\to$ Damped Jacobi $Y \\approx M^{{-1}}Z,\\; \\widetilde{{Y}} \\approx M^{{-\\top}}Z$\n"
+        "Thm. 2 $M$-matrix weak submodularity + $d\\times d$ Woodbury gain selects $\\mathcal{P}$ ($q_b$ quota, $r_{\\mathrm{ex}}=18\\,\\mu$m repulsion)",
         fc="#FFF9E6", ec="#8A5A00",
+        header_h=0.078,
     )
 
-    _draw_ortho_arrow(ax, [(0.222, 0.70), (0.253, 0.70)], color="#1D3557")
-    ax.text(0.2375, 0.73, "$W_{\\mathrm{LR}}$", ha="center", va="bottom", fontsize=7.0, color="#1D3557")
-    _draw_ortho_arrow(ax, [(0.502, 0.70), (0.533, 0.70)], color="#1B4332")
-    ax.text(0.5175, 0.73, "$M, M_{\\mathrm{blk}}$", ha="center", va="bottom", fontsize=7.0, color="#1B4332")
-    _draw_ortho_arrow(ax, [(0.772, 0.70), (0.803, 0.70)], color="#9C4221")
-    ax.text(0.7875, 0.73, "$X^*(t)$", ha="center", va="bottom", fontsize=7.0, color="#9C4221")
+    _draw_ortho_arrow(ax, [(0.221, 0.695), (0.251, 0.695)], color="#1D3557")
+    ax.text(0.236, 0.722, "$W_{\\mathrm{LR}}$", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#1D3557")
+    _draw_ortho_arrow(ax, [(0.503, 0.695), (0.533, 0.695)], color="#1B4332")
+    ax.text(0.518, 0.722, "$M, M_{\\mathrm{blk}}$", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#1B4332")
+    _draw_ortho_arrow(ax, [(0.773, 0.695), (0.803, 0.695)], color="#9C4221")
+    ax.text(0.788, 0.722, "$X^*(t)$", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color="#9C4221")
 
-    _draw_ortho_arrow(ax, [(0.455, 0.448), (0.455, 0.312)], color="#8A5A00")
-    ax.text(0.466, 0.38, "Sparse $M, M^\\top$", ha="left", va="center", fontsize=6.8, color="#8A5A00")
-    _draw_ortho_arrow(ax, [(0.315, 0.312), (0.315, 0.448)], color="#1B4332")
-    ax.text(0.304, 0.38, "Pin set $\\mathcal{P} \\to D_{\\mathcal{P}}$", ha="right", va="center", fontsize=6.8, color="#1B4332")
-    _draw_ortho_arrow(ax, [(0.198, 0.17), (0.115, 0.17), (0.115, 0.448)], color="#8A5A00", ls="--")
-    ax.text(0.123, 0.25, "Thm. 2 GPU probes", ha="left", va="center", fontsize=6.6, color="#8A5A00")
+    _draw_ortho_arrow(ax, [(0.455, 0.443), (0.455, 0.322)], color="#8A5A00")
+    ax.text(0.467, 0.382, "Sparse $M, M^\\top$", ha="left", va="center", fontsize=7.1, color="#8A5A00")
+    _draw_ortho_arrow(ax, [(0.315, 0.322), (0.315, 0.443)], color="#1B4332")
+    ax.text(0.303, 0.382, "Pin set $\\mathcal{P} \\to D_{\\mathcal{P}}$", ha="right", va="center", fontsize=7.1, color="#1B4332")
+    _draw_ortho_arrow(ax, [(0.194, 0.172), (0.114, 0.172), (0.114, 0.443)], color="#8A5A00", ls="--")
+    ax.text(0.122, 0.275, "Thm. 2 GPU probes", ha="left", va="center", fontsize=6.9, color="#8A5A00")
 
-    fig.tight_layout(pad=0.30)
+    fig.tight_layout(pad=0.25)
     fig.savefig(FIG_DIR / "p4_fig1_spatial_pinning.pdf", dpi=300)
     plt.close(fig)
 
@@ -197,41 +201,50 @@ def make_p4_fig2_xenium_dynamics(
     df_xfer: pd.DataFrame,
     maps: Dict[str, dict],
 ) -> None:
-    fig = plt.figure(figsize=(11.4, 7.6))
-    gs = fig.add_gridspec(2, 4, height_ratios=[1.0, 1.15], hspace=0.36, wspace=0.46)
+    fig = plt.figure(figsize=(11.6, 7.1))
+    outer = fig.add_gridspec(2, 1, height_ratios=[0.88, 1.22], hspace=0.32)
+    gs_top = outer[0].subgridspec(1, 4, wspace=0.24, width_ratios=[1.0, 1.0, 1.0, 1.12])
+    gs_bot = outer[1].subgridspec(1, 2, wspace=0.28, width_ratios=[1.04, 1.0])
 
     top_cohorts = ["Breast_Cancer_Rep1", "Pancreas_Cancer", "Colorectal_Cancer_v2", "Brain_GBM"]
     panel_tags = ["(a)", "(b)", "(c)", "(d)"]
     for idx, cname in enumerate(top_cohorts):
-        ax = fig.add_subplot(gs[0, idx])
+        ax = fig.add_subplot(gs_top[0, idx])
         npz = maps[cname]
         nc = int(df_coh.loc[df_coh["cohort"] == cname, "n_cells"].iloc[0])
+        vc = npz["vis_coords"]
         sc = ax.scatter(
-            npz["vis_coords"][:, 0], npz["vis_coords"][:, 1],
+            vc[:, 0], vc[:, 1],
             c=npz["vis_x0"], cmap="coolwarm", vmin=-1.0, vmax=1.0,
-            s=1.1, alpha=0.80, rasterized=True, edgecolors="none",
+            s=1.1, alpha=0.82, rasterized=True, edgecolors="none",
         )
-        ax.set_title(f"{panel_tags[idx]} {COHORT_PRETTY[cname]} (N = {nc:,})", fontsize=8.2)
+        xr = max(1.0, float(vc[:, 0].max() - vc[:, 0].min()))
+        yr = max(1.0, float(vc[:, 1].max() - vc[:, 1].min()))
+        ax.set_xlim(float(vc[:, 0].min()) - 0.02 * xr, float(vc[:, 0].max()) + 0.02 * xr)
+        ax.set_ylim(float(vc[:, 1].min()) - 0.03 * yr, float(vc[:, 1].max()) + 0.03 * yr)
+        ax.set_title(f"{panel_tags[idx]} {COHORT_PRETTY[cname]} ($N$ = {nc:,})", fontsize=8.2)
         ax.set_xlabel("X ($\\mu$m)")
         if idx == 0:
             ax.set_ylabel("Y ($\\mu$m)")
-        ax.set_aspect("equal", adjustable="box")
-        ax.tick_params(labelsize=6.5)
+        ax.set_aspect("equal", adjustable="box", anchor="S")
+        ax.set_facecolor("#FAFBFD")
+        ax.tick_params(labelsize=6.6)
         if idx == 3:
-            cbar = fig.colorbar(sc, ax=ax, fraction=0.055, pad=0.03)
-            cbar.set_label("State $x_0$", fontsize=7.0)
+            cbar = fig.colorbar(sc, ax=ax, fraction=0.052, pad=0.03)
+            cbar.set_label("State $x_0$", fontsize=7.2)
+            cbar.ax.tick_params(labelsize=6.5)
 
-    ax_cv = fig.add_subplot(gs[1, 0:2])
+    ax_cv = fig.add_subplot(gs_bot[0, 0])
     cohorts = df_coh["cohort"].tolist()
     methods = [
-        ("SPIC_MAS_LR_Model", "SPIC-MAS L-R", "#1D3557"),
+        ("SPIC_MAS_LR_Model", "SPIC-MAS L–R", "#1D3557"),
         ("GATv2_Spatial_Model", "GATv2 Directed", "#E63946"),
         ("Spatial_GCN_Iso", "Spatial GCN Iso", "#2A9D8F"),
-        ("Directed_LR_Operator", "Directed L-R", "#F4A261"),
+        ("Directed_LR_Operator", "Directed L–R", "#F4A261"),
         ("Spatial_Coord_Only", "Coord-Only", "#8D99AE"),
     ]
     x_pos = np.arange(len(cohorts))
-    width = 0.165
+    width = 0.162
     for m_idx, (mkey, mlbl, col) in enumerate(methods):
         vals = [
             float(df_dyn.loc[(df_dyn["cohort"] == c) & (df_dyn["method"] == mkey), "r2"].iloc[0])
@@ -239,37 +252,42 @@ def make_p4_fig2_xenium_dynamics(
         ]
         ax_cv.bar(x_pos + (m_idx - 2.0) * width, vals, width=width * 0.92, color=col, edgecolor="#222222", lw=0.35, label=mlbl)
     ax_cv.set_xticks(x_pos)
-    ax_cv.set_xticklabels([COHORT_PRETTY[c] for c in cohorts], rotation=32, ha="right", fontsize=6.9)
+    ax_cv.set_xticklabels([COHORT_PRETTY[c] for c in cohorts], rotation=32, ha="right", fontsize=7.0)
     ax_cv.set_ylabel("25% Spatial Block Holdout $R^2$")
     ax_cv.set_title("(e) Held-Out Spatial Block State Prediction Across 12 Cohorts")
+    ax_cv.set_ylim(0.0, 0.312)
     ax_cv.grid(axis="y", linestyle=":", alpha=0.45)
-    ax_cv.legend(loc="upper right", ncol=2, fontsize=6.4, frameon=True, framealpha=0.92)
+    ax_cv.legend(loc="upper right", ncol=2, fontsize=6.5, frameon=True, framealpha=0.94)
 
-    ax_hm = fig.add_subplot(gs[1, 2:4])
+    ax_hm = fig.add_subplot(gs_bot[0, 1])
     sub_xf = df_xfer[df_xfer["method"] == "SPIC_MAS_LR_Transfer"]
     sources = ["Breast_Cancer_Rep1", "Lung_Cancer", "Colon_Cancer"]
     targets = [c for c in cohorts if not c.startswith("Healthy_")]
-    mat = np.zeros((len(sources), len(targets)), dtype=np.float64)
+    mat_r = np.zeros((len(sources), len(targets)), dtype=np.float64)
+    mat_r2 = np.zeros((len(sources), len(targets)), dtype=np.float64)
     for i, s in enumerate(sources):
         for j, t in enumerate(targets):
             row = sub_xf[(sub_xf["source_cohort"] == s) & (sub_xf["target_cohort"] == t)]
-            mat[i, j] = float(row["pearson_r"].iloc[0]) if len(row) > 0 else np.nan
+            mat_r[i, j] = float(row["pearson_r"].iloc[0]) if len(row) > 0 else np.nan
+            mat_r2[i, j] = float(row["r2"].iloc[0]) if len(row) > 0 else np.nan
 
-    im = ax_hm.imshow(mat, cmap="YlGnBu", aspect="auto", vmin=0.10, vmax=max(0.55, float(np.nanmax(mat))))
+    im = ax_hm.imshow(mat_r, cmap="YlGnBu", aspect="auto", vmin=0.14, vmax=max(0.52, float(np.nanmax(mat_r))))
     for i in range(len(sources)):
         for j in range(len(targets)):
-            val = mat[i, j]
+            val = mat_r[i, j]
+            v_r2 = mat_r2[i, j]
             if not np.isnan(val):
-                tcol = "white" if val > 0.36 else "#111111"
-                ax_hm.text(j, i, f"{val:.2f}", ha="center", va="center", fontsize=6.2, color=tcol, fontweight="bold")
+                tcol = "white" if val > 0.35 else "#111111"
+                ax_hm.text(j, i, f"{val:.2f}\n({v_r2:.3f})", ha="center", va="center", fontsize=5.85, color=tcol, fontweight="bold", linespacing=1.15)
     ax_hm.set_yticks(np.arange(len(sources)))
-    ax_hm.set_yticklabels([COHORT_PRETTY[s] for s in sources], fontsize=7.0)
-    ax_hm.set_ylabel("Source Cohort", fontsize=7.5)
+    ax_hm.set_yticklabels([COHORT_PRETTY[s] for s in sources], fontsize=7.1)
+    ax_hm.set_ylabel("Source Training Organ", fontsize=7.8, labelpad=4)
     ax_hm.set_xticks(np.arange(len(targets)))
-    ax_hm.set_xticklabels([COHORT_PRETTY[t] for t in targets], rotation=32, ha="right", fontsize=6.8)
-    ax_hm.set_title("(f) Zero-Shot Cross-Organ L–R Transfer (Pearson $r$)")
-    cbar_hm = fig.colorbar(im, ax=ax_hm, fraction=0.036, pad=0.025)
-    cbar_hm.set_label("Pearson $r$", fontsize=7.2)
+    ax_hm.set_xticklabels([COHORT_PRETTY[t] for t in targets], rotation=32, ha="right", fontsize=6.9)
+    ax_hm.set_title("(f) Zero-Shot Cross-Organ Transfer: $r$ (Calibrated $R^2$)")
+    cbar_hm = fig.colorbar(im, ax=ax_hm, fraction=0.038, pad=0.025)
+    cbar_hm.set_label("Pearson $r$", fontsize=7.3)
+    cbar_hm.ax.tick_params(labelsize=6.6)
 
     fig.savefig(FIG_DIR / "p4_fig2_xenium_dynamics.pdf", dpi=300, bbox_inches="tight")
     plt.close(fig)
@@ -343,16 +361,16 @@ def make_p4_fig3_pinning_budgets(df_pin: pd.DataFrame, df_abl: pd.DataFrame) -> 
         arrowprops=dict(arrowstyle="->", color="#1D3557", lw=0.9),
     )
     ax.annotate(
-        f"Out-Degree (18$\\mu$m)\n${out10['lambda_min_xi']:.4f}$",
+        f"Out-Degree ($18\\,\\mu$m)\n${out10['lambda_min_xi']:.4f}$",
         xy=(out10["control_energy"], out10["lambda_min_xi"]),
         xytext=(max_e * 0.48, out10["lambda_min_xi"] + 0.014),
-        fontsize=6.3, color="#2A9D8F",
-        arrowprops=dict(arrowstyle="->", color="#2A9D8F", lw=0.8),
+        fontsize=6.4, color="#2A9D8F",
+        arrowprops=dict(arrowstyle="->", color="#2A9D8F", lw=0.85),
     )
     ax.annotate(
         f"Tumor-Core (10%)\n{tc10['control_energy']/sp10['control_energy']:.2f}× Energy",
         xy=(tc10["control_energy"], tc10["lambda_min_xi"]),
-        xytext=(tc10["control_energy"] * 0.63, tc10["lambda_min_xi"] + 0.015),
+        xytext=(tc10["control_energy"] * 0.62, tc10["lambda_min_xi"] + 0.015),
         fontsize=6.5, color="#C1121F",
         arrowprops=dict(arrowstyle="->", color="#C1121F", lw=0.9),
     )
@@ -383,14 +401,19 @@ def make_p4_fig3_pinning_budgets(df_pin: pd.DataFrame, df_abl: pd.DataFrame) -> 
     y_ab = np.arange(len(abl_rev))
     vals_ab = [float(ga.loc[k]) for k, _, _ in abl_rev]
     cols_ab = [c for _, _, c in abl_rev]
-    bars = ax.barh(y_ab, vals_ab, color=cols_ab, edgecolor="#222222", lw=0.45, height=0.68)
+    ax.axvline(float(ga.loc["SPIC_r18"]), color="#1D3557", ls="--", lw=0.95, alpha=0.60, zorder=1)
+    ax.barh(y_ab, vals_ab, color=cols_ab, edgecolor="#222222", lw=0.45, height=0.68, zorder=2)
     for yi, vv in zip(y_ab, vals_ab):
-        ax.text(vv + 0.0002, yi, f"{vv:.4f}", va="center", ha="left", fontsize=6.1, fontweight="bold" if yi == len(abl_rev) - 3 else "normal")
-    ax.axvline(float(ga.loc["SPIC_r18"]), color="#1D3557", ls="--", lw=0.95, alpha=0.65)
+        ax.text(
+            vv + 0.00022, yi, f"{vv:.4f}", va="center", ha="left", fontsize=6.2,
+            fontweight="bold" if yi == len(abl_rev) - 3 else "normal",
+            bbox=dict(boxstyle="square,pad=0.06", facecolor="white", edgecolor="none", alpha=0.88),
+            zorder=3,
+        )
     ax.set_yticks(y_ab)
-    ax.set_yticklabels([lbl for _, lbl, _ in abl_rev], fontsize=6.5)
+    ax.set_yticklabels([lbl for _, lbl, _ in abl_rev], fontsize=6.6)
     xmin = min(vals_ab) - 0.0025
-    xmax = max(vals_ab) + 0.0028
+    xmax = max(vals_ab) + 0.0031
     ax.set_xlim(xmin, xmax)
     ax.set_xlabel("Harmonic Resolvent Margin $\\mu_{\\mathrm{res}}(\\mathcal{P})$ at $B=2\\%$")
     ax.set_title("(d) Component Ablation (10-Cancer Mean, $B=2\\%$)")
@@ -404,7 +427,9 @@ def make_p4_fig3_pinning_budgets(df_pin: pd.DataFrame, df_abl: pd.DataFrame) -> 
 
 
 def make_p4_fig4_niche_caf_discovery(df_niche: pd.DataFrame, maps: Dict[str, dict]) -> None:
-    fig, axes = plt.subplots(1, 3, figsize=(11.8, 4.2))
+    fig = plt.figure(figsize=(11.9, 4.15))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.0, 1.04, 1.16], wspace=0.42)
+    axes = [fig.add_subplot(gs[0, i]) for i in range(3)]
 
     def _plot_pin_map(ax: plt.Axes, cname: str, tag: str) -> None:
         npz = maps[cname]
@@ -418,11 +443,17 @@ def make_p4_fig4_niche_caf_discovery(df_niche: pd.DataFrame, maps: Dict[str, dic
         ax.set_title(f"{tag} {COHORT_PRETTY[cname]} 2% Pins ({caf_pct:.1f}% CAF)")
         ax.set_xlabel("Spatial X ($\\mu$m)")
         ax.set_ylabel("Spatial Y ($\\mu$m)")
+        xr = max(1.0, float(vc[:, 0].max() - vc[:, 0].min()))
+        yr = max(1.0, float(vc[:, 1].max() - vc[:, 1].min()))
+        ax.set_xlim(float(vc[:, 0].min()) - 0.02 * xr, float(vc[:, 0].max()) + 0.02 * xr)
+        ax.set_ylim(float(vc[:, 1].min()) - 0.03 * yr, float(vc[:, 1].max()) + 0.03 * yr)
         ax.set_aspect("equal", adjustable="box")
-        ax.legend(loc="lower right", fontsize=6.2, frameon=True, framealpha=0.92, markerscale=1.3)
+        ax.set_facecolor("#FAFBFD")
 
     _plot_pin_map(axes[0], "Breast_Cancer_Rep1", "(a)")
     _plot_pin_map(axes[1], "Colorectal_Cancer_v2", "(b)")
+    axes[0].legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2, fontsize=6.4, frameon=True, markerscale=1.35)
+    axes[1].legend(loc="upper center", bbox_to_anchor=(0.5, -0.48), ncol=2, fontsize=6.4, frameon=True, markerscale=1.35)
 
     ax = axes[2]
     agg = df_niche.groupby("method", as_index=False)[["pin_caf_frac", "pin_immune_frac", "pin_tumor_frac"]].mean()
@@ -438,19 +469,21 @@ def make_p4_fig4_niche_caf_discovery(df_niche: pd.DataFrame, maps: Dict[str, dic
     ax.barh(y_pos, tum, left=caf + imm, color="#457B9D", edgecolor="#222222", lw=0.4, label="Tumor Epith.")
     ax.barh(y_pos, oth, left=caf + imm + tum, color="#D8DEE9", edgecolor="#222222", lw=0.4, label="Endoth./Other")
 
-    for yi, cval, ival in zip(y_pos, caf, imm):
+    for yi, cval, ival, tval in zip(y_pos, caf, imm, tum):
         if cval >= 11.0:
-            ax.text(cval / 2.0, yi, f"{cval:.1f}%", ha="center", va="center", fontsize=5.8, color="white", fontweight="bold")
+            ax.text(cval / 2.0, yi, f"{cval:.1f}%", ha="center", va="center", fontsize=5.9, color="white", fontweight="bold")
         if ival >= 28.0:
-            ax.text(cval + ival / 2.0, yi, f"{ival:.1f}%", ha="center", va="center", fontsize=5.8, color="white", fontweight="bold")
+            ax.text(cval + ival / 2.0, yi, f"{ival:.1f}%", ha="center", va="center", fontsize=5.9, color="white", fontweight="bold")
+        if tval >= 18.0:
+            ax.text(cval + ival + tval / 2.0, yi, f"{tval:.1f}%", ha="center", va="center", fontsize=5.7, color="white", fontweight="bold")
     ax.set_yticks(y_pos)
     ax.set_yticklabels([METHOD_STYLE[m][4] for m in agg["method"]], fontsize=6.4)
     ax.set_xlim(0.0, 100.0)
+    ax.set_ylim(-0.65, len(agg) - 0.35)
     ax.set_xlabel("Selected Pin Composition (%, 10-Cancer Mean)")
     ax.set_title("(c) Label-Blind Autonomous Pin Enrichment")
     ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.17), ncol=2, fontsize=6.4, frameon=True)
 
-    fig.tight_layout(pad=0.75)
     fig.savefig(FIG_DIR / "p4_fig4_niche_caf_discovery.pdf", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
@@ -463,9 +496,9 @@ def make_p4_fig5_robustness_contraction(
     rob_methods = ["SPIC-MAS", "OutDegree_Excl18", "Fiedler_Spectral_Pinning", "Random_Pinning"]
 
     panels = [
-        (axes[0, 0], "weight_noise", "(a) Edge Weight Uncertainty ($\\pm 10\\%\\text{--}30\\%$)", "Weight Perturbation Bound $\\epsilon$ (%)"),
+        (axes[0, 0], "weight_noise", "(a) Edge Weight Uncertainty ($\\pm$10%–30%)", "Weight Perturbation Bound $\\epsilon$ (%)"),
         (axes[0, 1], "edge_drop_renorm", "(b) Row-Renormalized Link Dropout (10%–40%)", "Deleted Directed Edges (%)"),
-        (axes[1, 0], "pin_dropout", "(c) Actuator / Pin Failure ($10\\%\\text{--}50\\%$)", "Failed Pinning Actuators (%)"),
+        (axes[1, 0], "pin_dropout", "(c) Actuator / Pin Failure (10%–50%)", "Failed Pinning Actuators (%)"),
     ]
     for ax, ptype, title, xlabel in panels:
         sub_p = df_rob[df_rob["perturb_type"] == ptype]
@@ -484,12 +517,13 @@ def make_p4_fig5_robustness_contraction(
         ax.grid(True, linestyle=":", alpha=0.45)
 
     # Annotate unnormalized edge dropout result cleanly in panel (b)
+    axes[0, 1].set_ylim(0.0625, 0.0905)
     un_spic = float(df_rob[(df_rob["perturb_type"] == "edge_drop_unnorm") & (df_rob["severity"] == 0.4) & (df_rob["method"] == "SPIC-MAS")]["lambda_min_xi"].mean())
     axes[0, 1].text(
-        0.04, 0.06,
+        0.035, 0.075,
         f"Unnormalized 40% drop:\nSPIC-MAS $\\lambda_{{\\min,\\Xi}}={un_spic:.4f}$",
-        transform=axes[0, 1].transAxes, fontsize=6.4,
-        bbox=dict(boxstyle="round,pad=0.3", facecolor="#F4F7FA", edgecolor="#1D3557", lw=0.7),
+        transform=axes[0, 1].transAxes, fontsize=6.5,
+        bbox=dict(boxstyle="round,pad=0.32", facecolor="#F4F7FA", edgecolor="#1D3557", lw=0.75),
     )
 
     # (d) Theorem 1 Contraction + (g, beta) Pareto Heatmap
@@ -510,9 +544,14 @@ def make_p4_fig5_robustness_contraction(
         for j in range(len(gains)):
             rep_v = mat_rep[i, j]
             mu_v = mat_mu[i, j]
-            c_txt = "white" if rep_v > float(mat_rep.min()) + 0.55 * (float(mat_rep.max()) - float(mat_rep.min())) else "#111111"
+            c_txt = "white" if rep_v > float(mat_rep.min()) + 0.52 * (float(mat_rep.max()) - float(mat_rep.min())) else "#111111"
             tag = "*" if mu_v < 0.0 else ""
-            ax.text(j, i, f"{rep_v:.1f}%{tag}\n($\\mu={mu_v:.2f}$)", ha="center", va="center", fontsize=5.4, color=c_txt)
+            ax.text(
+                j, i, f"{rep_v:.1f}%{tag}\n($\\mu={mu_v:.2f}$)",
+                ha="center", va="center", fontsize=6.4,
+                fontweight="bold" if mu_v < 0.0 else "normal",
+                color=c_txt, linespacing=1.18,
+            )
     ax.set_xticks(np.arange(len(gains)))
     ax.set_xticklabels([f"$g={g:.1f}$" for g in gains], fontsize=7.0)
     ax.set_yticks(np.arange(len(betas)))
@@ -534,10 +573,10 @@ def make_p4_fig6_multipathway_control(df_multi: pd.DataFrame) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(11.6, 3.95))
     m_list = [
         ("Block-SPIC-MAS", "#1D3557", "Block-SPIC-MAS"),
-        ("OutDegree_Excl18", "#2A9D8F", "Out-Degree (18$\\mu$m)"),
+        ("OutDegree_Excl18", "#2A9D8F", "Out-Degree ($18\\,\\mu$m)"),
         ("OutDegree_Centrality", "#52B788", "Out-Degree (Raw)"),
         ("Fiedler_Spectral_Pinning", "#0077B6", "Fiedler Spectral"),
-        ("CellChat_LR_Hub", "#F4A261", "CellChat L-R"),
+        ("CellChat_LR_Hub", "#F4A261", "CellChat L–R"),
         ("Uniform_Spatial_Grid", "#E9C46A", "Uniform Grid"),
         ("Random_Pinning", "#8D99AE", "Random"),
         ("Tumor_Core_Seeding", "#E63946", "Tumor-Core"),
@@ -563,28 +602,36 @@ def make_p4_fig6_multipathway_control(df_multi: pd.DataFrame) -> None:
     ax = axes[1]
     for mk, col, lbl in m_list:
         r = gm.loc[mk]
-        ax.scatter(r["control_energy"], r["reprog_joint"] * 100.0, s=66, color=col, edgecolors="#222222", lw=0.6, label=lbl)
+        ax.scatter(r["control_energy"], r["reprog_joint"] * 100.0, s=66, color=col, edgecolors="#222222", lw=0.6, label=lbl, zorder=3)
     r_blk = gm.loc["Block-SPIC-MAS"]
+    r_out = gm.loc["OutDegree_Excl18"]
     r_tc = gm.loc["Tumor_Core_Seeding"]
     ax.annotate(
-        "Block-SPIC-MAS\n(Top Pareto $E_u=0.0089$)",
+        "Block-SPIC-MAS\n(Pareto $E_u=0.0089$, 48.4%)",
         xy=(r_blk["control_energy"], r_blk["reprog_joint"] * 100.0),
-        xytext=(r_blk["control_energy"] * 1.18, r_blk["reprog_joint"] * 100.0 - 4.3),
-        fontsize=6.5, fontweight="bold", color="#1D3557",
-        arrowprops=dict(arrowstyle="->", color="#1D3557", lw=0.8),
+        xytext=(0.0103, 45.25),
+        fontsize=6.4, fontweight="bold", color="#1D3557",
+        arrowprops=dict(arrowstyle="->", color="#1D3557", lw=0.9, connectionstyle="arc3,rad=-0.38"),
     )
     ax.annotate(
-        f"Tumor-Core ({r_tc['control_energy']/r_blk['control_energy']:.2f}× Energy)",
+        "Out-Degree ($18\\,\\mu$m)\n($E_u=0.0093$, 49.1%)",
+        xy=(r_out["control_energy"], r_out["reprog_joint"] * 100.0),
+        xytext=(0.0106, 49.30),
+        fontsize=6.2, color="#2A9D8F",
+        arrowprops=dict(arrowstyle="->", color="#2A9D8F", lw=0.8),
+    )
+    ax.annotate(
+        f"Tumor-Core\n({r_tc['control_energy']/r_blk['control_energy']:.2f}× Energy)",
         xy=(r_tc["control_energy"], r_tc["reprog_joint"] * 100.0),
-        xytext=(r_tc["control_energy"] * 0.62, r_tc["reprog_joint"] * 100.0 - 1.3),
-        fontsize=6.5, color="#E63946",
-        arrowprops=dict(arrowstyle="->", color="#E63946", lw=0.8),
+        xytext=(0.0131, 46.85),
+        fontsize=6.4, color="#C1121F",
+        arrowprops=dict(arrowstyle="->", color="#C1121F", lw=0.9),
     )
     ax.set_xlabel("Normalized Control Energy $E_u$")
     ax.set_ylabel("Joint 3-Pathway Reprogrammed (%)")
     ax.set_title("(b) Multi-Pathway Energy–Reprogramming Frontier")
-    y_lo, y_hi = ax.get_ylim()
-    ax.set_ylim(y_lo - 0.6, y_hi + 0.7)
+    ax.set_xlim(0.0081, 0.0169)
+    ax.set_ylim(41.9, 50.35)
     ax.grid(True, linestyle=":", alpha=0.45)
 
     ax = axes[2]
@@ -664,7 +711,7 @@ def make_p4_fig7_hutchinson_scaling(df_conc: pd.DataFrame, df_scale: pd.DataFram
     ax.set_xlabel("Tissue Cell Count $N$ (Connected Graph)")
     ax.set_ylabel("Wall-Clock Runtime (s)")
     ax.set_title("(b) Connected 1M Scaling ($10^4 \\to 10^6$)")
-    ax.legend(loc="upper left", fontsize=6.2, frameon=True)
+    ax.legend(loc="lower right", fontsize=6.2, frameon=True, framealpha=0.94)
     ax.grid(True, which="both", linestyle=":", alpha=0.4)
 
     # (c) Peak memory scaling (GB)
@@ -680,11 +727,12 @@ def make_p4_fig7_hutchinson_scaling(df_conc: pd.DataFrame, df_scale: pd.DataFram
     s_last = df_scale[df_scale["solver"] == "Scalar_SPIC_MAS"].sort_values("n_cells").iloc[-1]
     b_last = df_scale[df_scale["solver"] == "Block_3Ch_SPIC_MAS"].sort_values("n_cells").iloc[-1]
     ax.annotate(
-        f"$N=10^6$ (16.0M edges):\n{s_last['runtime_s']:.2f}s / {s_last['vram_mb']/1024:.2f} GB",
+        f"$N=10^6$ (16.0M edges):\nScalar: {s_last['runtime_s']:.2f}s / {s_last['vram_mb']/1024:.2f} GB\n3-Ch: {b_last['runtime_s']:.2f}s / {b_last['vram_mb']/1024:.2f} GB",
         xy=(s_last["n_cells"] / 1e5, s_last["vram_mb"] / 1024.0),
-        xytext=(s_last["n_cells"] / 1e5 * 0.52, 0.72),
-        fontsize=6.4, fontweight="bold", color="#1D3557",
-        arrowprops=dict(arrowstyle="->", color="#1D3557", lw=0.8),
+        xytext=(4.95, 0.42),
+        fontsize=6.2, fontweight="bold", color="#1D3557",
+        bbox=dict(boxstyle="round,pad=0.28", facecolor="#F4F7FA", edgecolor="#1D3557", lw=0.65),
+        arrowprops=dict(arrowstyle="->", color="#1D3557", lw=0.85),
     )
     ax.set_xlabel("Cell Count $N$ ($\\times 10^5$, up to $10^6$)")
     ax.set_ylabel("Peak A100 GPU VRAM (GB)")
@@ -695,6 +743,16 @@ def make_p4_fig7_hutchinson_scaling(df_conc: pd.DataFrame, df_scale: pd.DataFram
     fig.tight_layout(pad=0.75)
     fig.savefig(FIG_DIR / "p4_fig7_hutchinson_scaling.pdf", dpi=300, bbox_inches="tight")
     plt.close(fig)
+
+
+def _tex_int(n: int) -> str:
+    return f"{n:,}".replace(",", "{,}")
+
+
+def _tex_sci(val: float) -> str:
+    exp = int(np.floor(np.log10(abs(val)))) if val != 0.0 else 0
+    mant = val / (10.0 ** exp)
+    return f"{mant:.2f}{{\\times}}10^{{{exp}}}"
 
 
 def write_tables(
@@ -716,12 +774,12 @@ def write_tables(
     lines1 = [
         r"\begin{table*}[t]",
         r"\centering",
-        f"\\caption{{Pan-Cancer 10x Xenium Atlas ($N={tot_n:,}$ Cells, $|E|={tot_e:,}$ Edges) and 25\\% Spatial Block State Prediction ($R^2$)}}",
+        f"\\caption{{Pan-Cancer 10x Xenium Atlas ($N={_tex_int(tot_n)}$ Cells, $|E|={_tex_int(tot_e)}$ Edges) and 25\\% Spatial Block State Prediction ($R^2$)}}",
         r"\label{tab:p4_cohorts}",
         r"\scriptsize",
-        r"\setlength{\tabcolsep}{2.6pt}",
+        r"\setlength{\tabcolsep}{1.8pt}",
         r"\renewcommand{\arraystretch}{1.04}",
-        r"\begin{tabular}{@{}lrrrr|rrrrrr@{}}",
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrr|rrrrrr@{}}",
         r"\toprule",
         r"Cohort & Cells $N$ & Edges $|E|$ & L--R & $x_0{>}0$ & SPIC-MAS L--R & GATv2 Dir. & GCN Iso & Dir. L--R & Iso Avg & Coord-Only \\",
         r"\midrule",
@@ -748,11 +806,11 @@ def write_tables(
     xf_lr = df_xfer[df_xfer["method"] == "SPIC_MAS_LR_Transfer"]
     xf_iso = df_xfer[df_xfer["method"] == "Isotropic_Spatial_Transfer"]
     lines1.append(
-        f"\\multicolumn{{11}}{{@{{}}l}}{{\\textit{{Zero-shot cross-organ transfer (3 sources $\\times$ 10 cancers)}}: "
+        f"\\multicolumn{{11}}{{@{{}}l@{{}}}}{{\\textit{{Zero-shot cross-organ transfer (3 sources $\\times$ 10 cancers)}}: "
         f"SPIC-MAS L--R mean $r=\\mathbf{{{xf_lr['pearson_r'].mean():.4f}}}$ ($R^2={xf_lr['r2'].mean():.4f}$) vs.\\ Isotropic "
         f"$r={xf_iso['pearson_r'].mean():.4f}$ ($R^2={xf_iso['r2'].mean():.4f}$).}} \\\\"
     )
-    lines1.extend([r"\bottomrule", r"\end{tabular}", r"\end{table*}"])
+    lines1.extend([r"\bottomrule", r"\end{tabular*}", r"\end{table*}"])
     (TAB_DIR / "p4_tab1_cohorts_dyn.tex").write_text("\n".join(lines1) + "\n")
 
     # Table II: 10-Cancer x 5-Budget x 12-Method Pinning Benchmark + n=10 Independent Cohort BH-FDR
@@ -767,7 +825,7 @@ def write_tables(
         r"\caption{10-Cancer Pinning Benchmark ($12$ Comparators, $10$ Seeds): $\mu_{\mathrm{res}}$ / Reprog.\ \% / $E_u$ and Exact $n=10$ Cohort BH-FDR}",
         r"\label{tab:p4_pinning}",
         r"\scriptsize",
-        r"\setlength{\tabcolsep}{1.6pt}",
+        r"\setlength{\tabcolsep}{2.0pt}",
         r"\renewcommand{\arraystretch}{1.04}",
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{@{}lcccccr@{}}",
@@ -787,11 +845,11 @@ def write_tables(
             q_mu = float(st_mu.loc[mkey, "q_bh_cohort_n10"])
             q_lam = float(st_lam.loc[mkey, "q_bh_cohort_n10"])
             wins = int(st_mu.loc[mkey, "cohort_wins_of_10"])
-            q_col = f"${q_mu:.2e}$ / ${q_lam:.2e}$ ({wins}/10)"
+            q_col = f"${_tex_sci(q_mu)}$ / ${_tex_sci(q_lam)}$ ({wins}/10)"
         lines2.append(f"{METHOD_TEX[mkey]} & " + " & ".join(cells) + f" & {q_col} \\\\")
     sp_lams = [f"{float(g.loc[('SPIC-MAS', b), 'lambda_min_xi']):.4f}" for b in [0.5, 1.0, 2.0, 5.0, 10.0]]
     lines2.append(
-        f"\\midrule \\multicolumn{{7}}{{@{{}}l}}{{\\textit{{SPIC-MAS SPD Lyapunov $\\lambda_{{\\min}}(\\mathcal{{S}}_\\Xi)$ across budgets ($0.5\\%\\to 10\\%$):}} "
+        f"\\midrule \\multicolumn{{7}}{{@{{}}l@{{}}}}{{\\textit{{SPIC-MAS SPD Lyapunov $\\lambda_{{\\min}}(\\mathcal{{S}}_\\Xi)$ across budgets ($0.5\\%\\to 10\\%$):}} "
         + " $\\to$ ".join(sp_lams)
         + r" (wins $10/10$ cohorts over all $11$ comparators, $q_{\lambda_\Xi}=9.77\times 10^{-4}$).} \\"
     )
@@ -822,11 +880,11 @@ def write_tables(
         r"\caption{Coupled 3-Pathway Kronecker Pinning (10 Cancers) and 5-Family Networked Control Robustness ($B=2\%$)}",
         r"\label{tab:p4_multipath_robust}",
         r"\scriptsize",
-        r"\setlength{\tabcolsep}{2.1pt}",
+        r"\setlength{\tabcolsep}{1.8pt}",
         r"\renewcommand{\arraystretch}{1.04}",
-        r"\begin{tabular}{@{}lrrrrr|lrrr@{}}",
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrr|lrrr@{}}",
         r"\toprule",
-        r"\multicolumn{6}{@{}l|}{\textbf{(a) Theorem 4 3-Pathway Coupled Reprogramming (2\% Budget)}} & \multicolumn{4}{@{}l}{\textbf{(b) Worst-Case Plant Perturbations (4 Cohorts, 5 Seeds)}} \\",
+        r"\multicolumn{6}{@{}l|}{\textbf{(a) Theorem 4 3-Pathway Coupled Reprogramming (2\% Budget)}} & \multicolumn{4}{l@{}}{\textbf{(b) Worst-Case Plant Perturbations (4 Cohorts, 5 Seeds)}} \\",
         r"\midrule",
         r"Policy & Tumor & Imm. & CAF & Joint & $E_u$ & Perturbation / Policy & $\lambda_{\min,\Xi}$ & Ret.\ (\%) & Reprog. \\",
         r"\midrule",
@@ -856,7 +914,7 @@ def write_tables(
         L = left_r[i] if i < len(left_r) else " & & & & & "
         R = right_r[i] if i < len(right_r) else " & & & "
         lines3.append(f"{L} & {R} \\\\")
-    lines3.extend([r"\bottomrule", r"\end{tabular}", r"\end{table*}"])
+    lines3.extend([r"\bottomrule", r"\end{tabular*}", r"\end{table*}"])
     (TAB_DIR / "p4_tab3_multipathway_robust.tex").write_text("\n".join(lines3) + "\n")
 
     # Table IV: Autonomous CAF Niche Discovery + Connected 1M Scaling & Thm. 1 Certificates
@@ -868,11 +926,11 @@ def write_tables(
         r"\caption{Autonomous Stromal Niche Discovery (2\% Budget), Connected $10^6$-Cell Scaling, and Theorem 1 Contraction}",
         r"\label{tab:p4_niche_scaling}",
         r"\scriptsize",
-        r"\setlength{\tabcolsep}{2.0pt}",
+        r"\setlength{\tabcolsep}{1.8pt}",
         r"\renewcommand{\arraystretch}{1.04}",
-        r"\begin{tabular}{@{}lrrrr|llrrr@{}}",
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrr|llrrr@{}}",
         r"\toprule",
-        r"\multicolumn{5}{@{}l|}{\textbf{(a) 2\% Pin Enrichment (10-Cancer Mean)}} & \multicolumn{5}{@{}l}{\textbf{(b) Connected $10^4{\to}10^6$ Scaling \& Thm.\ 1 Bounds}} \\",
+        r"\multicolumn{5}{@{}l|}{\textbf{(a) 2\% Pin Enrichment (10-Cancer Mean)}} & \multicolumn{5}{l@{}}{\textbf{(b) Connected $10^4{\to}10^6$ Scaling \& Thm.\ 1 Bounds}} \\",
         r"\midrule",
         r"Pinning Policy & CAF & Imm. & Tum. & $\le 25\,\mu$m & Benchmark / Scale & Metric / Edges & Time (s) & VRAM (MB) & Bound / ISS \\",
         r"\midrule",
@@ -889,7 +947,7 @@ def write_tables(
         row_s = df_scale[(df_scale["solver"] == "Scalar_SPIC_MAS") & (df_scale["n_cells"] == n_chk)]
         if len(row_s) > 0:
             rs = row_s.iloc[0]
-            right_l.append(f"Scalar $N={n_chk:,}$ & {int(rs['n_edges']):,} & {rs['runtime_s']:.3f} & {rs['vram_mb']:.1f} & $\\mathcal{{O}}(|E|KR)$")
+            right_l.append(f"Scalar $N={_tex_int(n_chk)}$ & {int(rs['n_edges']):,} & {rs['runtime_s']:.3f} & {rs['vram_mb']:.1f} & $\\mathcal{{O}}(|E|KR)$")
     row_b1m = df_scale[(df_scale["solver"] == "Block_3Ch_SPIC_MAS") & (df_scale["n_cells"] == 1000000)]
     if len(row_b1m) > 0:
         rb = row_b1m.iloc[0]
@@ -909,7 +967,7 @@ def write_tables(
         L = niche_l[i] if i < len(niche_l) else " & & & & "
         R = right_l[i] if i < len(right_l) else " & & & & "
         lines4.append(f"{L} & {R} \\\\")
-    lines4.extend([r"\bottomrule", r"\end{tabular}", r"\end{table*}"])
+    lines4.extend([r"\bottomrule", r"\end{tabular*}", r"\end{table*}"])
     (TAB_DIR / "p4_tab4_niche_scaling.tex").write_text("\n".join(lines4) + "\n")
 
 

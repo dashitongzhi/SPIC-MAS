@@ -13,12 +13,12 @@
 在点击期刊系统 `Submit` 之前，全局搜索 `TODO(PERSONAL_INFO)`，只需替换以下 4 个文件中的个人信息：
 
 1. **[`manuscript/main.tex`](manuscript/main.tex)**：
-   - 第 `31–33` 行 `\markboth`：把 `[Author Surname]` 改为第一作者姓氏（若主投 *IEEE TCNS*，同步替换 `IEEE TRANSACTIONS ON AUTOMATIC CONTROL` 为目标期刊全称）。
-   - 第 `39–41` 行 `\author` 与 `\thanks`：填写真实 `[Author Full Name]`、`[Grant / Funding Agency...]`（无基金则直接删掉该句 `\thanks`）、`[Department / School]`、`[University / Institution]`、`[City]`、`[Postal Code]`、`[Country]`、`[author@institution.edu]` 与 `[0000-0000-0000-0000]`。
+   - 第 `37–38` 行 `\markboth`：把 `[Author Surname]` 改为第一作者姓氏（若主投 *IEEE TCNS*，同步替换 `IEEE TRANSACTIONS ON AUTOMATIC CONTROL` 为目标期刊全称）。
+   - 第 `46–49` 行 `\author` 与 `\thanks`：填写真实 `[Author Full Name]`、`[Grant / Funding Agency...]`（无基金则直接删掉该句 `\thanks`）、`[Department / School]`、`[University / Institution]`、`[City]`、`[Postal Code]`、`[Country]`、`[author@institution.edu]` 与 `[0000-0000-0000-0000]`。
 2. **[`submission/COVER_LETTER_IEEE.md`](submission/COVER_LETTER_IEEE.md)**：
-   - 替换开头日期 `[TODO(PERSONAL_INFO): Date...]` 与文末通讯作者姓名、职称/院系/单位、地址、邮箱和 ORCID。
+   - 替换第 `9` 行开头日期 `[TODO(PERSONAL_INFO): Date...]` 与第 `36–40` 行文末通讯作者姓名、职称/院系/单位、地址、邮箱和 ORCID。
 3. **[`submission/DECLARATIONS_AND_METADATA.md`](submission/DECLARATIONS_AND_METADATA.md)**：
-   - 确认基金资助声明与 CRediT 作者贡献列表。
+   - 确认第 `42、44` 行基金资助声明与 CRediT 作者贡献列表。
 4. **[`LICENSE`](LICENSE)**：
    - 将第 `3` 行 `Copyright (c) 2026 [TODO(PERSONAL_INFO): Author Full Name]` 替换为本人/课题组署名。
 
@@ -64,7 +64,7 @@ git add -A && git commit -m "chore: populate author and affiliation metadata" &&
 ## 四、PaperPlaza / ScholarOne 上传前核查表
 
 - [ ] 已替换 `manuscript/main.tex`、`submission/COVER_LETTER_IEEE.md`、`submission/DECLARATIONS_AND_METADATA.md`、`LICENSE` 中全部 `TODO(PERSONAL_INFO)` / `[Author...]` 占位符。
-- [ ] 已重新编译 `SPIC-MAS_Spatial_Pinning_Control_IEEE.pdf`（确认仍为 `14` 页、`Overfull <= 3.0pt`、无 `Underfull \hbox (badness 10000)`）并跑通 `python3 -B src/verify_paper.py`。
+- [ ] 已重新编译 `SPIC-MAS_Spatial_Pinning_Control_IEEE.pdf`（确认仍为 `14` 页、`0` Font / Overfull / Underfull 排版告警）并跑通 `PYTHONPATH=src python3 -B src/verify_paper.py`。
 - [ ] 将 `submission/DECLARATIONS_AND_METADATA.md` 第 2 节纯文本摘要（`<= 250` 词）与第 3 节关键词直接粘入投稿系统。
 - [ ] 上传 `14` 页 PDF 正文（或 `manuscript/main.tex` + `figures/` + `tables/` + `references.bib` 源码压缩包）、Cover Letter 与利益冲突/数据开源声明。
 - [ ] 在系统确认 `https://github.com/dashitongzhi/SPIC-MAS` 链接可公开访问。

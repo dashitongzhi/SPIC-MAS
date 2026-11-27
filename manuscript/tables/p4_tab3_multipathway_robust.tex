@@ -3,11 +3,11 @@
 \caption{Coupled 3-Pathway Kronecker Pinning (10 Cancers) and 5-Family Networked Control Robustness ($B=2\%$)}
 \label{tab:p4_multipath_robust}
 \scriptsize
-\setlength{\tabcolsep}{2.1pt}
+\setlength{\tabcolsep}{1.8pt}
 \renewcommand{\arraystretch}{1.04}
-\begin{tabular}{@{}lrrrrr|lrrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrr|lrrr@{}}
 \toprule
-\multicolumn{6}{@{}l|}{\textbf{(a) Theorem 4 3-Pathway Coupled Reprogramming (2\% Budget)}} & \multicolumn{4}{@{}l}{\textbf{(b) Worst-Case Plant Perturbations (4 Cohorts, 5 Seeds)}} \\
+\multicolumn{6}{@{}l|}{\textbf{(a) Theorem 4 3-Pathway Coupled Reprogramming (2\% Budget)}} & \multicolumn{4}{l@{}}{\textbf{(b) Worst-Case Plant Perturbations (4 Cohorts, 5 Seeds)}} \\
 \midrule
 Policy & Tumor & Imm. & CAF & Joint & $E_u$ & Perturbation / Policy & $\lambda_{\min,\Xi}$ & Ret.\ (\%) & Reprog. \\
 \midrule
@@ -20,5 +20,5 @@ Uniform Grid & 42.1\% & 52.2\% & 46.9\% & 47.2\% & 0.0095 & 50\% Pin Drop / \tex
 Random Pinning & 42.5\% & 52.2\% & 46.3\% & 47.0\% & 0.0095 & 50\% Pin Drop / Out-Deg.\ 18 & 0.0795 & 99.1\% & 19.7\% \\
 Tumor-Core Seed & 42.6\% & 54.6\% & 48.8\% & 48.6\% & 0.0162 & $20\,\mu$m Jitter / \textbf{SPIC-MAS} & 0.0807 & 95.9\% & 21.2\% \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \end{table*}
