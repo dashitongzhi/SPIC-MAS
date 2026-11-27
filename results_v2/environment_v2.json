@@ -1,0 +1,23 @@
+{
+  "torch": "2.14.1+cu130",
+  "cuda": true,
+  "gpu_name": "NVIDIA A100-SXM4-80GB",
+  "tf32_enabled": true,
+  "num_workers": 3,
+  "omp_num_threads": "2",
+  "data_dir_used": "/dev/shm/p4_data",
+  "n_stochastic_seeds": 10,
+  "n_cohorts": 12,
+  "n_cancer_cohorts": 10,
+  "total_cells": 3713745,
+  "total_edges": 58983598,
+  "healthy_ref_scalar": -0.07323255576193333,
+  "healthy_ref_3d": [
+    -0.3857353627681732,
+    -0.02435888722538948,
+    -0.1325484812259674
+  ],
+  "gpu_util_before_scaling": "99 %, 19197 MiB",
+  "gpu_util_after_scaling": "99 %, 22495 MiB",
+  "total_wall_seconds": 3663.15
+}

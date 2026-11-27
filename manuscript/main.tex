@@ -1,0 +1,512 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{placeins}
+\usepackage{url}
+
+\emergencystretch=1.2em
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\dblfloatpagefraction}{0.78}
+\renewcommand{\textfraction}{0.06}
+\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{1pt}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{remark}{Remark}
+
+% TODO(PERSONAL_INFO): Update target journal if not IEEE Transactions on Automatic Control, and replace [Author Surname].
+\markboth{SUBMITTED TO IEEE TRANSACTIONS ON AUTOMATIC CONTROL}{[Author Surname]: Resolvent-Guided Spatial Pinning Control of Ligand--Receptor Tumor Microenvironments}
+
+\hyphenation{op-tical net-works semi-conduc-tor spatial pinning li-gand re-cep-tor multi-agent par-a-crine re-sol-vent kro-neck-er}
+
+\begin{document}
+
+\title{Resolvent-Guided Spatial Pinning Control of Ligand--Receptor Multi-Agent Tumor Microenvironments at Million-Cell Scale}
+
+% TODO(PERSONAL_INFO): Replace bracketed author name(s), affiliation, email, ORCID, and optional grant number before submission.
+\author{[Author Full Name]%
+\thanks{This work was supported in part by [Grant / Funding Agency, if applicable, or delete this sentence].}%
+\thanks{[Author Full Name] is with the [Department / School], [University / Institution], [City] [Postal Code], [Country] (e-mail: [author@institution.edu]; ORCID: [0000-0000-0000-0000]). Source code, 10x Xenium A100 benchmarks, and LaTeX reproduction scripts are publicly available at \protect\url{https://github.com/dashitongzhi/SPIC-MAS}.}}
+
+\maketitle
+
+\begin{abstract}
+Tumor immune evasion arises from spatially structured paracrine feedback across malignant epithelial nests, cancer-associated fibroblasts (CAFs), and infiltrating lymphocytes. While multi-agent pinning control provides rigorous tools for steering networked dynamics through sparse driver actuators, dense eigenvalue and $\mathcal{O}(N^3)$ resolvent solvers cannot scale to subcellular spatial transcriptomics tissues with $10^5\text{--}10^6$ cells. We present SPIC-MAS (Spatial Pinning Control for Multi-Agent Ligand--Receptor Systems) and its coupled multi-pathway extension Block-SPIC-MAS. Modeling tissue architecture as a directed spatial network weighted by curated ligand--receptor (L--R) co-expression, pinning a sparse actuator subset $\mathcal{P}$ induces a grounded nonsingular $M$-matrix $M(\mathcal{P})=(1+\eta)I-W_{\mathrm{LR}}+gD_{\mathcal{P}}$ and a $dN\times dN$ Kronecker operator $M_{\mathrm{blk}}(\mathcal{P})$. Using weighted $\ell_\infty$ matrix measures, we establish global exponential contraction and $L_\infty$ input-to-state stability, Lipschitz--Gershgorin and Weyl robustness margins under edge uncertainty and actuator failure, exact $M$-matrix weak submodularity of resolvent trace reduction, and a closed-form $d\times d$ Woodbury update. Exploiting Sherman--Morrison structure via a matrix-free GPU primal--adjoint Hutchinson--Jacobi oracle with $R=48$ Rademacher probes ($0.50\%$ mean trace error), SPIC-MAS selects pins in $\mathcal{O}(|E|KR)$ complexity. Across $12$ 10x Genomics Xenium tissues totaling $N=3{,}713{,}745$ cells and $|E|=58{,}983{,}598$ directed edges on an A100 GPU, SPIC-MAS wins $10/10$ independent cancer cohorts over all $11$ comparators across $5$ budgets ($0.5\%\text{--}10\%$, $10$ seeds) on both harmonic resolvent margin ($\mu_{\mathrm{res}}: 0.8903 \to 1.0247$) and Perron-symmetrized Lyapunov stability ($\lambda_{\min}(\mathcal{S}_{\Xi}): 0.0784 \to 0.1341$; exact cohort Benjamini--Hochberg $q \le 9.77\times 10^{-4}$), cuts control energy $3.23$-fold relative to tumor-core seeding at $10\%$ budget, enriches $25.32\%$ of $2\%$ pins on stromal CAFs without lineage labels ($39.94\%\text{--}48.69\%$ in breast and melanoma cohorts), retains $97.95\%$ stability under $\pm 30\%$ edge uncertainty and $99.72\%$ under $40\%$ row-renormalized dropout, steers $48.43\%$ coupled three-pathway states at low energy ($0.0089$), and scales to a stitched connected $1{,}000{,}000$-cell graph ($16.00$M edges, $3{,}975$ cross-seam links) in $10.128$~s and $1.95$~GB VRAM ($11.846$~s and $3.12$~GB three-channel).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Pinning control, multi-agent systems, M-matrix resolvent trace, contraction theory, Hutchinson estimator, Kronecker systems, spatial transcriptomics.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+\IEEEPARstart{S}{olid} tumor persistence and immunotherapy resistance stem from coordinated multicellular feedback loops among malignant cells, cancer-associated fibroblasts (CAFs), myeloid cells, and exhausted CD8$^+$ T~lymphocytes \cite{joyce2015tcell,schurch2020coordinated,jackson2020single}. Subcellular spatial transcriptomics platforms such as 10x Genomics Xenium capture expression of hundreds of ligand, receptor, and phenotype markers across $10^5\text{--}10^6$ individually localized cells on intact tissue slides \cite{janesick2023high,moses2022museum}. Each tissue section defines a physical large-scale multi-agent system (MAS) whose inter-cellular edges follow measurable spatial proximity and directional signaling affinities.
+
+From the perspective of networked control systems, therapeutic remodeling of an immunosuppressive tumor microenvironment (TME) is naturally cast as a pinning control problem \cite{wang2002pinning,li2004pinning,chen2007pinning,yu2009pinning,song2010pinning,song2012pinning}: choose a small fraction of driver cells $\mathcal{P}\subset\mathcal{V}$ and apply targeted feedback $u_i(t) = g(x_{\mathrm{ref}} - x_i(t))$ for $i \in \mathcal{P}$ so that the full ecosystem contracts toward a homeostatic immune-permissive reference $x_{\mathrm{ref}}$. Adapting classical pinning theory to spatial oncology, however, exposes four obstacles:
+\begin{enumerate}
+    \item \emph{Directed paracrine asymmetry:} Ligand emission by sender cell $j$ and receptor sensing by receiver cell $i$ (such as $\text{CXCL12}\to\text{CXCR4}$, $\text{CD274}\to\text{PDCD1}$, and $\text{TGFB1}\to\text{TGFBR2}$) create asymmetric directed couplings \cite{jin2021cellchat,efremova2020cellphonedb,browaeys2020nichenet}. Symmetric Euclidean kernels discard sending-versus-receiving polarity and overlook directed nonsingular $M$-matrix properties \cite{olfati2004consensus,ren2005consensus,mesbahi2010graph,berman1994nonnegative}.
+    \item \emph{Cubic resolvent scaling barrier:} Quantitative leader-selection criteria minimize the grounded resolvent trace $\mathrm{Tr}(M(\mathcal{P})^{-1})$ or maximize algebraic connectivity \cite{pirani2016smallest,clark2014minimizing,summers2016submodularity,liu2011controllability,fiedler1973algebraic}. Exact inversion and Sherman--Morrison updates cost $\mathcal{O}(N^3)$ arithmetic and $\mathcal{O}(N^2)$ memory \cite{hager1989updating}, making them unusable once tissue sizes reach $N \ge 10^4\text{--}10^6$ cells.
+    \item \emph{Coupled multi-pathway signaling and model uncertainty:} Tumor cells execute epithelial--mesenchymal transition (EMT), lymphocytes suffer functional exhaustion, and CAFs remodel the stromal barrier in lockstep. Separately, Xenium measurements carry transcript dropout noise, imprecise spatial segmentation boundaries, and incomplete therapeutic delivery across candidate sites \cite{fischer2023ncem,cang2023commot}. Pinning policies must therefore admit explicit contraction, $L_\infty$ input-to-state stability (ISS), and perturbation bounds \cite{lohmiller1998contraction,vidyasagar1978matrix,sontag2008input,bullo2024contraction,liu2015aperiodically,liu2022intralayer}.
+    \item \emph{Energy efficiency vs.\ epithelial saturation:} Naive intervention at high-amplitude malignant tumor cores suppresses local signal amplitude only by expending large actuator energy $E_u$, whereas topological stromal bridges continue sustaining immune exclusion unless explicitly pinned.
+\end{enumerate}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.80\textwidth]{figures/p4_fig1_spatial_pinning.pdf}
+    \caption{Overview of the SPIC-MAS and Block-SPIC-MAS framework across $12$ 10x Xenium tissues ($N=3{,}713{,}745$ cells, $|E|=58{,}983{,}598$ edges). Directed paracrine networks induce scalar grounded $M$-matrices $M(\mathcal{P})$ and coupled three-pathway Kronecker operators $M_{\mathrm{blk}}(\mathcal{P})$. Matrix-free GPU primal--adjoint Hutchinson--Jacobi probes evaluate Woodbury and Sherman--Morrison trace gains in $\mathcal{O}(|E|KR)$ complexity while guaranteeing weighted $\ell_\infty$ contraction and network robustness.}
+    \label{fig:p4_framework}
+\end{figure*}
+
+Unlike bulk or single-cell representation learning frameworks that infer low-dimensional patient or lineage biomarkers from incomplete multi-omics cohorts, SPIC-MAS addresses the distinct spatial control problem of selecting physical actuator coordinates directly on subcellular tissue graphs. Existing spatial ligand--receptor tools (CellChat \cite{jin2021cellchat}, CellPhoneDB \cite{efremova2020cellphonedb}, NicheNet \cite{browaeys2020nichenet}, COMMOT \cite{cang2023commot}, Squidpy \cite{palla2022squidpy}, and NCEM \cite{fischer2023ncem}) focus on descriptive communication inference or local regression rather than closed-loop network stabilization or actuator placement under control-energy constraints. On the control side, grounded Laplacian and resistance-based leader placement algorithms rely either on dense matrix factorizations or undirected assumptions \cite{pirani2016smallest,summers2016submodularity,clark2014minimizing}.
+
+We close this gap with a rigorous directed pinning framework designed for million-cell spatial ecosystems (Fig.~\ref{fig:p4_framework}). Our concrete contributions are as follows:
+\begin{enumerate}
+    \item \emph{Directed $M$-matrix and Kronecker TME plant formulation:} We construct sparse directed paracrine operators $W_{\mathrm{LR}}$ from curated L--R pairs on spatial $k$-NN graphs across $12$ public Xenium cohorts ($3.71$M cells, $58.98$M edges) and establish nonsingular $M$-matrix properties (Proposition~\ref{prop:mmatrix}) for both scalar and $d$-channel coupled multi-pathway dynamics.
+    \item \emph{Weighted contraction, ISS, and robustness guarantees:} Using resolvent-derived positive metric weights $v = M_\alpha(\mathcal{P})^{-1}\mathbf{1}$, we prove global exponential contraction in weighted $\ell_\infty$ norm and finite $L_\infty$ ISS gain (Theorem~\ref{thm:contraction}), characterize trace concentration and approximate submodular optimality for matrix-free Rademacher--Jacobi oracles (Theorem~\ref{thm:hutchinson}), and derive explicit stability retention margins under bounded weight uncertainty, random edge deletion, and partial actuator failure (Theorem~\ref{thm:robustness}).
+    \item \emph{Coupled $d$-channel Kronecker pinning in linear edge time:} We generalize scalar rank-one resolvent updates to $d$-pathway Kronecker operators $M_{\mathrm{blk}}(\mathcal{P})$ via a closed-form $d \times d$ Woodbury identity (Theorem~\ref{thm:block}) and a GPU primal--adjoint oracle running in $\mathcal{O}(d|E|KR)$ operations with $r_{\mathrm{ex}} = 18\,\mu\text{m}$ spatial repulsion.
+    \item \emph{Comprehensive 10-cancer statistical validation:} Evaluated across $10$ malignant Xenium cohorts, $11$ comparators (including fair $18\,\mu\text{m}$-excluded centrality hubs and primal-only SPIC ablations), $5$ budgets ($0.5\%\text{--}10.0\%$), and $10$ stochastic seeds, SPIC-MAS wins $10/10$ independent cohorts against every comparator on both $\mu_{\mathrm{res}}$ and $\lambda_{\min}(\mathcal{S}_{\Xi})$ (exact Benjamini--Hochberg $q \le 9.77\times 10^{-4}$), cuts actuator energy $3.23\times$ versus tumor-core seeding at $10\%$ budget, and blindly places $25.32\%$ of $2\%$ pins on stromal CAFs.
+    \item \emph{Empirical robustness, multi-pathway control, and million-cell GPU scaling:} We validate all five networked robustness families (including both row-renormalized and unnormalized link dropout plus four-method coordinate jitter), demonstrate $48.43\%$ coupled three-pathway conversion at Pareto-minimal active control energy ($0.0089$) with Block-SPIC-MAS, achieve $0.000\%$ LOBPCG eigenvalue discrepancy against exact \texttt{eigsh}, and confirm sub-linear empirical wall-clock growth ($N^{0.92}$ scalar, $N^{0.87}$ three-channel) up to $1{,}000{,}000$ spatially stitched real Xenium cells ($16.00$M edges) in $10.128$~s and $1.95$~GB VRAM on an NVIDIA A100 GPU.
+\end{enumerate}
+
+Sections~\ref{sec:formulation} and~\ref{sec:theory} present the plant model and Theorems~\ref{thm:contraction}--\ref{thm:block}. Section~\ref{sec:algorithm} details the GPU matrix-free solver. Section~\ref{sec:atlas} describes the 12-cohort Xenium atlas and dynamical validation, Section~\ref{sec:results} reports all pinning, niche, robustness, multi-pathway, and scaling experiments, and Section~\ref{sec:discussion} examines limitations. Complete proofs appear in Appendices~\ref{app:prop1}--\ref{app:thm4}.
+
+\section{Problem Formulation and Directed Paracrine Plant}\label{sec:formulation}
+
+\subsection{Directed Spatial Ligand--Receptor Graph}
+Consider a spatial tissue slide containing $N$ localized cells at two-dimensional coordinates $\mathbf{p}_i \in \mathbb{R}^2$, $i \in \mathcal{V} = \{1,\dots,N\}$, with log-normalized gene expression $E \in \mathbb{R}_{\ge 0}^{N \times G}$ \cite{wolf2018scanpy}. To restrict communication to physical paracrine diffusion scales, we construct a directed $k$-nearest neighbor spatial graph $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ connecting each receiver cell $i$ to up to $k_{\max} = 16$ sender cells $j \in \mathcal{N}(i)$ within Euclidean distance $d_{ij} = \|\mathbf{p}_i - \mathbf{p}_j\|_2 \le r_{\max} = 50\,\mu\text{m}$.
+
+Let $\mathcal{A} = \{(\ell_m, r_m, w_m)\}_{m=1}^{M_{\mathrm{LR}}}$ denote a curated panel of $38$ weighted paracrine ligand--receptor pairs spanning checkpoint, chemokine, fibroblast-growth, and transforming-growth axes (for example, $\text{CXCL12}\to\text{CXCR4}$, $\text{CD274}\to\text{PDCD1}$, $\text{CCL2}\to\text{CCR2}$, $\text{TGFB1}\to\text{TGFBR2}$, and $\text{SPP1}\to\text{CD44}$) filtered to the active subset $\mathcal{A}_{\mathrm{act}}$ present in each tissue panel. For each active axis $m$, dividing expression by its $99$th percentile and clipping to $[0, 1.5]$ gives normalized ligand and receptor intensities $\tilde{L}_{j,m}, \tilde{R}_{i,m} \in [0, 1.5]$, which define raw paracrine edge weights
+\begin{equation}\label{eq:w_raw}
+\begin{split}
+    \widetilde{W}_{ij} &= \exp\!\left(-\frac{d_{ij}^2}{2\sigma^2}\right) \\
+    &\quad \times \left[w_0 + \gamma_{\mathrm{LR}}\frac{1}{|\mathcal{A}_{\mathrm{act}}|}\sum_{m \in \mathcal{A}_{\mathrm{act}}} w_m \tilde{R}_{i,m}\tilde{L}_{j,m}\right],
+\end{split}
+\end{equation}
+for $j \in \mathcal{N}(i) \setminus \{i\}$, with diffusion scale $\sigma = 20\,\mu\text{m}$, baseline contact coupling $w_0 = 0.2$, and L--R amplification $\gamma_{\mathrm{LR}} = 2.5$. Diagonal self-loops are excluded ($\widetilde{W}_{ii} = 0$). Normalizing positive rows yields the directed row-sub-stochastic paracrine operator $W_{\mathrm{LR}} \in \mathbb{R}_{\ge 0}^{N \times N}$:
+\begin{equation}\label{eq:w_norm}
+    W_{\mathrm{LR}, ij} = \frac{\widetilde{W}_{ij}}{\max\!\left(\epsilon_0,\; \sum_{s \in \mathcal{N}(i)} \widetilde{W}_{is}\right)}, \quad \|W_{\mathrm{LR}}\|_\infty \le 1.
+\end{equation}
+Because ligand expression in sender $j$ differs from receptor expression in receiver $i$ and incoming neighborhoods vary by cell density, $W_{\mathrm{LR}} \neq W_{\mathrm{LR}}^\top$ in general, producing a directed weighted adjacency operator. Notice also that any spatial coordinate perturbation $\tilde{\mathbf{p}}_i = \mathbf{p}_i + \boldsymbol{\delta}_i$ or missing paracrine link alters $\widetilde{W}_{ij}$ prior to or after row normalization.
+
+\subsection{Nonlinear Pinned Multi-Agent TME Dynamics}
+Each cell $i \in \mathcal{V}$ carries a continuous scalar immunomodulatory state $x_i(t) \in [-1,1]$, where $x_i > 0$ denotes a suppressive/pro-tumor phenotype (high checkpoint/exhaustion or immunosuppressive score) and $x_i < 0$ denotes an immune-permissive homeostatic phenotype. Let $x_{\mathrm{ref}} \in [-1,0)$ be the empirical healthy baseline extracted from matched non-malignant reference tissues. Given an actuator subset $\mathcal{P} \subset \mathcal{V}$ of cardinality $|\mathcal{P}| = k \ll N$, let $D_{\mathcal{P}} = \mathrm{diag}(\mathbf{1}_{\mathcal{P}}) \in \{0,1\}^{N \times N}$ mark pinned driver cells receiving closed-loop feedback $u_i(t) = g(x_{\mathrm{ref}} - x_i(t))$ with gain $g > 0$.
+
+The closed-loop nonlinear continuous-time TME plant evolves according to
+\begin{equation}\label{eq:scalar_ode}
+\begin{split}
+    \dot{x}(t) &= \alpha\big(W_{\mathrm{LR}}\tanh(\beta x(t)) - (1+\eta)x(t)\big) \\
+    &\quad + g D_{\mathcal{P}}(x_{\mathrm{ref}}\mathbf{1} - x(t)) + \omega(t),
+\end{split}
+\end{equation}
+where $\alpha > 0$ is the intercellular signaling rate, $\beta > 0$ controls transcriptional saturation slope, $\eta > 0$ is intracellular mRNA/protein clearance damping, and $\omega(t) \in \mathbb{R}^N$ captures bounded exogenous disturbances or unmodeled expression drift. Throughout all experiments, we fix unified plant parameters $\alpha = 0.35$, $\eta = 0.08$, $\beta = 1.0$, and pinning gain $g = 2.5$ (and additionally sweep $(g, \beta) \in [0.5, 6.0] \times \{0.8, 1.0, 1.2, 1.5\}$ in contraction sensitivity analyses). Numerical integration uses explicit forward Euler steps $\Delta t = 0.25$ over $T = 35$ steps. Total actuator effort is quantified by the normalized control energy
+\begin{equation}\label{eq:energy}
+    E_u(\mathcal{P}) = \frac{1}{N}\sum_{t=0}^{T-1}\Delta t \sum_{i \in \mathcal{P}} \big(g(x_{\mathrm{ref}} - x_i(t))\big)^2.
+\end{equation}
+
+\subsection{Grounded Scalar and Block $M$-Matrix Operators}
+Linearizing~\eqref{eq:scalar_ode} around neutral signaling defines the grounded $M$-matrix parameterized by pinning set $\mathcal{P}$:
+\begin{equation}\label{eq:M_scalar}
+    M(\mathcal{P}) = (1+\eta)I_N - W_{\mathrm{LR}} + g D_{\mathcal{P}} \in \mathbb{R}^{N \times N},
+\end{equation}
+while dividing feedback by $\alpha$ yields the normalized contraction-weight operator
+\begin{equation}\label{eq:M_alpha}
+    M_\alpha(\mathcal{P}) = (1+\eta)I_N - W_{\mathrm{LR}} + \frac{g}{\alpha}D_{\mathcal{P}}.
+\end{equation}
+Optimal sparse pinning seeks $\mathcal{P}$ with $|\mathcal{P}| \le k$ minimizing the normalized resolvent trace $\mathrm{Tr}(M(\mathcal{P})^{-1})/N$, equal to average steady-state variance amplification under unit-covariance disturbances \cite{clark2014minimizing,pirani2016smallest}, or equivalently maximizing the harmonic resolvent margin $\mu_{\mathrm{res}}(\mathcal{P}) := \big(\frac{1}{N}\mathrm{Tr}(M(\mathcal{P})^{-1})\big)^{-1}$. Because unweighted symmetrization $\frac{1}{2}(M(\mathcal{P})+M(\mathcal{P})^\top)$ can become indefinite on asymmetric directed graphs with high sender out-degree, we quantify Lyapunov spectral margin via the Perron--resolvent diagonally scaled symmetric operator $\mathcal{S}_{\Xi}(\mathcal{P}) = \Xi^{-1/2}\mathcal{L}_{\Xi}(\mathcal{P})\Xi^{-1/2}$ (Proposition~\ref{prop:mmatrix}(4)), whose smallest eigenvalue $\lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P})) > 0$ is strictly positive for all directed networks.
+
+To model multi-axis tumor--immune--stromal crosstalk jointly, we extend~\eqref{eq:scalar_ode} to $d = 3$ coupled signaling pathways per cell: Tumor EMT ($c=1$), Immune Exhaustion ($c=2$), and CAF Stromal remodeling ($c=3$), stacked in a cell state matrix $X(t) \in \mathbb{R}^{N \times d}$ with healthy reference vector $x_{\mathrm{ref},3} \in \mathbb{R}^d$. With nonnegative row-stochastic cross-pathway coupling matrix $K \in \mathbb{R}_{\ge 0}^{d \times d}$ satisfying $\|K\|_\infty = 1$, the coupled ODE reads
+\begin{equation}\label{eq:block_ode}
+\begin{split}
+    \dot{X}(t) &= \alpha\big(W_{\mathrm{LR}}\tanh(\beta X(t))K^\top - (1+\eta)X(t)\big) \\
+    &\quad + g D_{\mathcal{P}}(\mathbf{1}x_{\mathrm{ref},3}^\top - X(t)).
+\end{split}
+\end{equation}
+Let $\mathbf{x} = \operatorname{vec}_{\mathrm{row}}(X) \in \mathbb{R}^{dN}$ stack the $d$-dimensional state of cell $i$ into contiguous block $(i-1)d + 1 \dots id$. Since $(W_{\mathrm{LR}} X K^\top)_{i,:}$ acts via $(W_{\mathrm{LR}} \otimes K)\mathbf{x}$ in cell-major order, the coupled $dN \times dN$ grounded operator becomes
+\begin{equation}\label{eq:M_blk}
+    M_{\mathrm{blk}}(\mathcal{P}) = (1+\eta)I_{dN} - W_{\mathrm{LR}} \otimes K + g(D_{\mathcal{P}} \otimes I_d),
+\end{equation}
+where pinning cell $i$ actuates a $d$-channel rank-$d$ diagonal perturbation $g E_i E_i^\top$ ($E_i = e_i \otimes I_d \in \mathbb{R}^{dN \times d}$).
+
+\begin{proposition}[Nonsingular Directed $M$-Matrix and Equilibrium Uniqueness]\label{prop:mmatrix}
+For every directed paracrine operator $W_{\mathrm{LR}} \in \mathbb{R}_{\ge 0}^{N \times N}$ satisfying $\|W_{\mathrm{LR}}\|_\infty \le 1$, clearance $\eta > 0$, gain $g \ge 0$, and arbitrary subset $\mathcal{P} \subseteq \mathcal{V}$, the matrices $M(\mathcal{P})$ in~\eqref{eq:M_scalar} and $M_\alpha(\mathcal{P})$ in~\eqref{eq:M_alpha} are strictly row diagonally dominant nonsingular $M$-matrices satisfying:
+\begin{enumerate}
+    \item $M(\mathcal{P})^{-1} \ge 0$ entrywise with strict positivity along the diagonal, and every eigenvalue $\mu \in \sigma(M(\mathcal{P}))$ has $\operatorname{Re}(\mu) \ge \eta > 0$;
+    \item Every row sum of $M(\mathcal{P})^{-1}$ satisfies $1/(\eta + 2 + g\mathbf{1}_{\mathcal{P},i}) \le (M(\mathcal{P})^{-1}\mathbf{1})_i \le 1/\eta$;
+    \item Whenever $\beta < \beta_{\mathrm{crit}} := (1+\eta)/\|W_{\mathrm{LR}}\|_\infty$, the autonomous plant ($\omega \equiv 0$) in~\eqref{eq:scalar_ode} possesses a unique steady state $x^*(\mathcal{P}) \in \mathbb{R}^N$;
+    \item Let $v_0 := M(\emptyset)^{-1}\mathbf{1} > 0$, $u_0 := M(\emptyset)^{-\top}\mathbf{1} > 0$, and $\Xi := \mathrm{diag}(u_0 / v_0) \succ 0$. Then the diagonally symmetrized Lyapunov operator $\mathcal{L}_{\Xi}(\mathcal{P}) := \frac{1}{2}\big(\Xi M(\mathcal{P}) + M(\mathcal{P})^\top \Xi\big)$ and its similarity-scaled form $\mathcal{S}_{\Xi}(\mathcal{P}) := \Xi^{-1/2}\mathcal{L}_{\Xi}(\mathcal{P})\Xi^{-1/2}$ are strictly symmetric positive definite ($\mathcal{S}_{\Xi}(\mathcal{P}) \succeq \mathcal{S}_{\Xi}(\emptyset) \succ 0$) for every directed topology $W_{\mathrm{LR}}$ and every $\mathcal{P} \subseteq \mathcal{V}$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+See Appendix~\ref{app:prop1}.
+\end{proof}
+
+\section{Stability, Contraction, Robustness, and Block Theory}\label{sec:theory}
+
+\subsection{Weighted $\ell_\infty$ Contraction and Input-to-State Stability}
+Classical unweighted $\ell_\infty$ bounds are insensitive to pinning set geometry $\mathcal{P}$ when $\|W_{\mathrm{LR}}\|_\infty = 1$ holds at unpinned boundary cells. By weighting the norm with the exact positive resolvent solution $v = M_\alpha(\mathcal{P})^{-1}\mathbf{1}$, pinning spatial hubs reduces norm weights strictly across downstream paths and tightens verifiable contraction rates \cite{bullo2024contraction,lohmiller1998contraction,vidyasagar1978matrix}.
+
+\begin{theorem}[Weighted $\ell_\infty$ Contraction and $L_\infty$ ISS]\label{thm:contraction}
+Let $J_{\mathcal{P}}(x)$ denote the state Jacobian of~\eqref{eq:scalar_ode}, let $v(\mathcal{P}) := M_\alpha(\mathcal{P})^{-1}\mathbf{1} \in \mathbb{R}_{>0}^N$, and define the $v$-weighted $\ell_\infty$ norm $\|z\|_{\infty,v} := \max_i |z_i| / v_i$ with induced matrix measure $\mu_{\infty,v}(A) = \max_i\big(A_{ii} + \sum_{j \neq i}|A_{ij}|\frac{v_j}{v_i}\big)$. Then:
+\begin{enumerate}
+    \item For every $\beta < \beta_{\mathrm{crit}} = (1+\eta)/\|W_{\mathrm{LR}}\|_\infty$, the unweighted matrix measure satisfies $\mu_\infty(J_{\mathcal{P}}(x)) \le -\alpha(1+\eta - \beta\|W_{\mathrm{LR}}\|_\infty) < 0$ everywhere on $\mathbb{R}^N$;
+    \item Whenever $\beta \le 1$, for all $x \in \mathbb{R}^N$, the weighted measure satisfies
+    \begin{equation}\label{eq:thm1_bound}
+    \begin{split}
+        \mu_{\infty,v}\big(J_{\mathcal{P}}(x)\big) &\le \max_{i \in \mathcal{V}}\Big[(\beta{-}1)\big(\alpha(1{+}\eta)+g\mathbf{1}_{\mathcal{P},i}\big) \\
+        &\quad - \alpha\beta v_i(\mathcal{P})^{-1}\Big] \le -\frac{\alpha\beta}{\|v(\mathcal{P})\|_\infty} < 0;
+    \end{split}
+    \end{equation}
+    \item With rate $c(\mathcal{P}) := -\sup_x \mu_{\infty,v}(J_{\mathcal{P}}(x)) > 0$, any trajectories $x(t), \tilde{x}(t)$ driven by $\omega(t), \tilde{\omega}(t)$ obey
+    \begin{equation}\label{eq:thm1_iss}
+    \begin{split}
+        \|x(t) - \tilde{x}(t)\|_{\infty,v} &\le e^{-c(\mathcal{P})t}\|x(0)-\tilde{x}(0)\|_{\infty,v} \\
+        &\quad + \frac{1}{c(\mathcal{P})}\sup_{s \in [0,t]}\|\omega(s)-\tilde{\omega}(s)\|_{\infty,v},
+    \end{split}
+    \end{equation}
+    giving $L_\infty$ ISS gain $\gamma_{\mathrm{ISS}}(\mathcal{P}) = 1/c(\mathcal{P})$ \cite{sontag2008input};
+    \item Enlarging the pin set $\mathcal{P}_1 \subset \mathcal{P}_2$ satisfies $v(\mathcal{P}_2) \le v(\mathcal{P}_1)$ entrywise, strictly shrinking the average resolvent potential $\|v(\mathcal{P})\|_1 / N$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+See Appendix~\ref{app:thm1}.
+\end{proof}
+
+\subsection{Matrix-Free Primal--Adjoint Oracle and Approximate Submodularity}
+For each candidate node $v \in \mathcal{V} \setminus \mathcal{P}$, adding rank-one feedback $g e_v e_v^\top$ shifts the resolvent by Sherman--Morrison \cite{hager1989updating} without changing the grounded inverse of other nodes globally until update. Specifically,
+\begin{equation}\label{eq:sm_exact}
+\begin{split}
+    \Delta_v \mathrm{Tr}\big(M(\mathcal{P})^{-1}\big) &= \mathrm{Tr}\!\big(M(\mathcal{P})^{-1}\big) - \mathrm{Tr}\!\big((M(\mathcal{P}) {+} g e_v e_v^\top)^{-1}\big) \\
+    &= \frac{g\big(M(\mathcal{P})^{-2}\big)_{vv}}{1 + g\big(M(\mathcal{P})^{-1}\big)_{vv}}.
+\end{split}
+\end{equation}
+Computing $\big(M^{-2}\big)_{vv}$ and $\big(M^{-1}\big)_{vv}$ for all $v \in \mathcal{V}$ exactly costs $\mathcal{O}(N^3)$. Instead, let $Z \in \{-1, +1\}^{N \times R}$ be an i.i.d.\ Rademacher probe matrix \cite{hutchinson1990stochastic,roosta2015improved} and let $Y^{(K)} \approx M^{-1}Z$ and $\widetilde{Y}^{(K)} \approx M^{-\top}Z$ denote $K_{\mathrm{it}}$ damped Jacobi iterations. Because $\big(M^{-2}\big)_{vv} = \langle M^{-\top}e_v, M^{-1}e_v \rangle$, unbiased primal--adjoint estimators read
+\begin{equation}\label{eq:hutch_est}
+\begin{split}
+    \widehat{d}_{1,v} &= \frac{1}{R}\sum_{r=1}^{R} Z_{vr}Y^{(K)}_{vr}, \qquad
+    \widehat{d}_{2,v} = \frac{1}{R}\sum_{r=1}^{R} \widetilde{Y}^{(K)}_{vr}Y^{(K)}_{vr}, \\
+    \widehat{\Delta}_v &= \frac{g\,\widehat{d}_{2,v}}{1 + g\,\max(0,\widehat{d}_{1,v})}.
+\end{split}
+\end{equation}
+Evaluating~\eqref{eq:hutch_est} simultaneously across all $N$ candidate vertices requires only $2K_{\mathrm{it}}R$ sparse matrix-vector products of cost $\mathcal{O}(|E|K_{\mathrm{it}}R)$.
+
+\begin{theorem}[Primal--Adjoint Jacobi Concentration and Submodularity]\label{thm:hutchinson}
+Let $\rho_{\mathrm{Jac}} := \|(D(\mathcal{P}))^{-1}W_{\mathrm{LR}}\|_\infty \le 1/(1+\eta) < 1$ where $D(\mathcal{P}) = (1+\eta)I_N + gD_{\mathcal{P}}$, with $K_{\mathrm{it}} \ge 1$ Jacobi steps and $R$ i.i.d.\ Rademacher probes. Then:
+\begin{enumerate}
+    \item Primal and adjoint residual errors decay geometrically as $\|Y^{(K)} - M^{-1}Z\|_\infty \le (\rho_{\mathrm{Jac}}^{K_{\mathrm{it}}}/\eta)\|Z\|_\infty$, and identically for $\widetilde{Y}^{(K)}$ with $(M^\top)^{-1}$;
+    \item The exact resolvent trace reduction $F(\mathcal{P}) := \mathrm{Tr}(M(\emptyset)^{-1}) - \mathrm{Tr}(M(\mathcal{P})^{-1})$ is strictly monotone and $\alpha_s$-weakly submodular \cite{das2011submodular,summers2016submodularity} with network-size-independent explicit ratio
+    \begin{equation}\label{eq:alpha_s_bound}
+        \alpha_s \ge \frac{\eta(1+\eta+g)}{(1+\eta)(\eta+g)} > 0;
+    \end{equation}
+    \item With probability at least $1-\delta$, each greedy round estimates all node scores within additive accuracy $\epsilon_s = \mathcal{O}\!\big(g\,\eta^{-2}\sqrt{\log(N/\delta)/R} + g\,\eta^{-2}\rho_{\mathrm{Jac}}^{K_{\mathrm{it}}}\big)$, guaranteeing $(1 - e^{-\alpha_s} - \mathcal{O}(k\epsilon_s))$ near-optimality relative to exact combinatorial pinning \cite{nemhauser1978analysis,das2011submodular}.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+See Appendix~\ref{app:thm2}.
+\end{proof}
+
+\subsection{Networked Control Robustness Under Plant and Actuator Uncertainty}
+In spatial tissues, edge weights carry experimental noise, paracrine links can drop out due to transcript sparsity, cell centroids exhibit localization jitter, and therapeutic actuators may fail to engraft at up to $50\%$ of selected loci. Theorem~\ref{thm:robustness} certifies plant stability under all four perturbations.
+
+\begin{theorem}[Plant Stability Margins Under Perturbation and Actuator Loss]\label{thm:robustness}
+Let $\mathcal{P}$ be a nominal pin set with grounded operator $M(\mathcal{P})$ and Lyapunov margin $\lambda_0 = \lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P})) > 0$ (where $\Xi = \mathrm{diag}(u_0/v_0) \succ 0$ from Proposition~\ref{prop:mmatrix}(4)).
+\begin{enumerate}
+    \item \emph{Bounded weight uncertainty:} If perturbed paracrine weights satisfy $|\widetilde{W}_{ij} - W_{\mathrm{LR},ij}| \le \epsilon W_{\mathrm{LR},ij}$ without exceeding row-sum bound $(1+\epsilon)\|W_{\mathrm{LR}}\|_\infty$, then the perturbed operator $\widehat{\mathcal{S}}_{\Xi}(\mathcal{P})$ under nominal weights $\Xi$ obeys
+    \begin{equation}\label{eq:thm3_weight}
+    \begin{split}
+        \lambda_{\min}\big(\widehat{\mathcal{S}}_{\Xi}(\mathcal{P})\big) &\ge \lambda_0 - \frac{\epsilon}{2}\big(\|\Xi^{1/2}W_{\mathrm{LR}}\Xi^{-1/2}\|_\infty \\
+        &\qquad\qquad\quad + \|\Xi^{1/2}W_{\mathrm{LR}}\Xi^{-1/2}\|_1\big),
+    \end{split}
+    \end{equation}
+    and $\widehat{M}(\mathcal{P})$ remains a nonsingular $M$-matrix whenever $\epsilon < \eta / \|W_{\mathrm{LR}}\|_\infty$;
+    \item \emph{Unnormalized vs.\ renormalized link dropout:} Deleting a directed edge set $\mathcal{E}_{\mathrm{drop}}$ directly without row renormalization yields $\widehat{W}_{\mathrm{drop}} = W_{\mathrm{LR}} - \Delta_{\mathrm{drop}} \le W_{\mathrm{LR}}$ entrywise. Because $(1+\eta)I - \widehat{W}_{\mathrm{drop}} \ge (1+\eta)I - W_{\mathrm{LR}}$ is a dominating $M$-matrix comparison \cite{berman1994nonnegative}, passive self-damping relative to paracrine drive increases while steady-state paracrine reprogramming gain weakens monotonically; conversely, row-renormalizing surviving edges keeps $\|W_{\mathrm{renorm}}\|_\infty \le 1$ so $M$-matrix validity ($\operatorname{Re}\sigma \ge \eta$) persists under rewired weights;
+    \item \emph{Partial actuator dropout:} If active actuators reduce to $\mathcal{P}_{\mathrm{act}} = \mathcal{P} \setminus \mathcal{F}$, then $\mathcal{S}_{\Xi}(\mathcal{P}_{\mathrm{act}}) = \mathcal{S}_{\Xi}(\mathcal{P}) - g D_{\mathcal{F}} \succeq \mathcal{S}_{\Xi}(\emptyset) \succ 0$, guaranteeing $\lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P}_{\mathrm{act}})) \ge \lambda_{\min}(\mathcal{S}_{\Xi}(\emptyset)) > 0$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+See Appendix~\ref{app:thm3}.
+\end{proof}
+
+\subsection{Coupled $d$-Channel Kronecker Pinning (\texttt{Block-SPIC-MAS})}
+For $d$-pathway coupled dynamics~\eqref{eq:block_ode} governed by $M_{\mathrm{blk}}(\mathcal{P})$ in~\eqref{eq:M_blk}, pinning node $v$ adds a rank-$d$ block $g E_v E_v^\top$ acting simultaneously across Tumor EMT, Immune Exhaustion, and CAF Stromal states.
+
+\begin{theorem}[Coupled Block $M$-Matrix Stabilization and Woodbury Update]\label{thm:block}
+Assume $W_{\mathrm{LR}} \in \mathbb{R}_{\ge 0}^{N \times N}$ satisfies $\|W_{\mathrm{LR}}\|_\infty \le 1$ and the cross-pathway coupling $K \in \mathbb{R}_{\ge 0}^{d \times d}$ satisfies $\|K\|_\infty \le 1$, with $\eta > 0$ and $g \ge 0$. Then:
+\begin{enumerate}
+    \item The Kronecker operator $M_{\mathrm{blk}}(\mathcal{P}) = (1+\eta)I_{dN} - W_{\mathrm{LR}}\otimes K + g(D_{\mathcal{P}}\otimes I_d)$ is a strictly row diagonally dominant nonsingular $M$-matrix whose inverse is entrywise nonnegative and whose eigenvalues have real part at least $\eta$;
+    \item Under~\eqref{eq:block_ode} with $\beta \le 1$, the coupled nonlinear dynamics contract exponentially in cell-channel weighted $\ell_\infty$ norm defined by $v_{\mathrm{blk}} = M_{\mathrm{blk},\alpha}(\mathcal{P})^{-1}\mathbf{1}_{dN} > 0$ (where $g/\alpha$ scales $D_{\mathcal{P}}\otimes I_d$);
+    \item Applying the block Woodbury matrix identity \cite{hager1989updating} to $E_v = e_v \otimes I_d \in \mathbb{R}^{dN \times d}$, the exact $d$-channel marginal resolvent trace gain of pinning node $v \notin \mathcal{P}$ is
+    \begin{equation}\label{eq:thm4_woodbury}
+        \Delta_v \mathrm{Tr}\big(M_{\mathrm{blk}}(\mathcal{P})^{-1}\big) = \mathrm{Tr}\!\left(\Big(g^{-1}I_d + \widehat{D}_{1,v}\Big)^{-1}\widehat{D}_{2,v}\right),
+    \end{equation}
+    where $\widehat{D}_{1,v} = E_v^\top M_{\mathrm{blk}}^{-1}E_v \in \mathbb{R}^{d \times d}$ and $\widehat{D}_{2,v} = E_v^\top M_{\mathrm{blk}}^{-2}E_v \in \mathbb{R}^{d \times d}$ are unbiasedly estimated in parallel for all $v \in \mathcal{V}$ from $R$ Rademacher probes $Z \in \{-1,+1\}^{N \times d \times R}$ via primal--adjoint Jacobi solves $Y, \widetilde{Y}$ in $\mathcal{O}(d|E|KR + Nd^3)$ time.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+See Appendix~\ref{app:thm4}.
+\end{proof}
+
+\section{Matrix-Free GPU Oracle and SPIC-MAS Algorithm}\label{sec:algorithm}
+
+We implement~\eqref{eq:hutch_est} and~\eqref{eq:thm4_woodbury} directly on GPU Compressed Sparse Row (CSR) tensors in PyTorch \cite{paszke2019pytorch} with TensorFloat-32 enabled where applicable. Rather than selecting one pin at a time over $k$ sequential steps (which would cost $k$ sweeps), Algorithm~\ref{alg:spic} partitions budget $k$ into $B_{\mathrm{rnd}}$ adaptive batch rounds ($B_{\mathrm{rnd}} = 10$ scalar, $8$ block). In each round, we execute damped Jacobi stationary iterations ($\omega_{\mathrm{jac}} = 0.90$ \cite{saad2003iterative}) simultaneously on $M(\mathcal{P})Y = Z$ and $M(\mathcal{P})^\top \widetilde{Y} = Z$ using $R=48$ probes ($K_{\mathrm{it}}=30$ scalar, or $R=24, K_{\mathrm{it}}=28$ for $d=3$ Kronecker blocks).
+
+To capture spatial complementarity without clustering all actuators on single high-density aggregates, each batch round greedily scans ranked candidates and applies a Euclidean spatial exclusion radius $r_{\mathrm{ex}} = 18\,\mu\text{m}$ against previously pinned drivers before finalizing any residual shortfall if dense regions saturate. For Block-SPIC-MAS, diagonal $3\times 3$ blocks $\widehat{D}_{1,v} = \frac{1}{R}\sum_r Y_{v,:,r} Z_{v,:,r}^\top$ and $\widehat{D}_{2,v} = \frac{1}{R}\sum_r Y_{v,:,r} \widetilde{Y}_{v,:,r}^\top$ are symmetrized on $\widehat{D}_{1,v}$ with small jitter $10^{-4}I_d$ (and diagonal clamp $10^{-4}$ for small-$R$ stability) and solved via batched $N \times 3 \times 3$ linear systems in GPU memory before extracting $\mathrm{Tr}(\cdot)$ in~\eqref{eq:thm4_woodbury}. Total arithmetic complexity is strictly $\mathcal{O}(|E| K_{\mathrm{it}} R)$ scalar and $\mathcal{O}(d|E| K_{\mathrm{it}} R + N d^3)$ multi-pathway across $B_{\mathrm{rnd}}$ outer rounds.
+
+\begin{algorithm}[t]
+\caption{SPIC-MAS and Block-SPIC-MAS GPU Resolvent Pinning}
+\label{alg:spic}
+\begin{algorithmic}[1]
+\REQUIRE Directed L--R operator $W_{\mathrm{LR}} \in \mathbb{R}_{\ge 0}^{N \times N}$, coordinates $\mathbf{p} \in \mathbb{R}^{N \times 2}$, coupling $K \in \mathbb{R}^{d \times d}$ ($K=[1]$ for scalar $d=1$), budget $k$, gain $g$, clearance $\eta$, probes $R$, Jacobi steps $K_{\mathrm{it}}$, rounds $B_{\mathrm{rnd}}$, exclusion radius $r_{\mathrm{ex}} = 18\,\mu\text{m}$.
+\ENSURE Spatial actuator subset $\mathcal{P} \subset \mathcal{V}$ with $|\mathcal{P}| = k$.
+\STATE Upload sparse CSR matrices $W_{\mathrm{LR}}$ and $W_{\mathrm{LR}}^\top$ onto GPU; initialize $\mathcal{P} \leftarrow \emptyset$, $d_{\mathrm{pin}} \leftarrow \mathbf{0}_N$.
+\STATE Draw Rademacher probes $Z \in \{-1, +1\}^{N \times d \times R}$.
+\FOR{round $r_b = 1, \dots, B_{\mathrm{rnd}}$}
+    \STATE Set round quota $q_b \leftarrow \lceil (k - |\mathcal{P}|) / (B_{\mathrm{rnd}} - r_b + 1) \rceil$.
+    \STATE Compute diagonal preconditioner $D \leftarrow (1+\eta)\mathbf{1}_N + g d_{\mathrm{pin}}$; initialize $Y, \widetilde{Y} \leftarrow Z / D$.
+    \FOR{$t = 1, \dots, K_{\mathrm{it}}$}
+        \STATE \textbf{Primal:} $Y \leftarrow Y + 0.90\big((Z + W_{\mathrm{LR}} Y K^\top)/D - Y\big)$
+        \STATE \textbf{Adjoint:} $\widetilde{Y} \leftarrow \widetilde{Y} + 0.90\big((Z + W_{\mathrm{LR}}^\top \widetilde{Y} K)/D - \widetilde{Y}\big)$
+    \ENDFOR
+    \IF{$d = 1$}
+        \STATE Compute $\widehat{d}_1 = \frac{1}{R}(Z \odot Y)\mathbf{1}_R$, $\widehat{d}_2 = \frac{1}{R}(\widetilde{Y} \odot Y)\mathbf{1}_R$.
+        \STATE Score $\widehat{\Delta}_v = g\widehat{d}_{2,v} / (1 + g\max(10^{-4}, \widehat{d}_{1,v}))$ for $v \notin \mathcal{P}$.
+    \ELSE
+        \STATE Assemble batched $N\times d \times d$ matrices $\widehat{D}_{1,v} = \frac{1}{R}\sum_r Y_{v,:,r}Z_{v,:,r}^\top$ and $\widehat{D}_{2,v} = \frac{1}{R}\sum_r Y_{v,:,r}\widetilde{Y}_{v,:,r}^\top$.
+        \STATE Score $\widehat{\Delta}_v = \mathrm{Tr}\!\big((g^{-1}I_d + \frac{1}{2}(\widehat{D}_{1,v}+\widehat{D}_{1,v}^\top) + 10^{-4}I_d)^{-1}\widehat{D}_{2,v}\big)$.
+    \ENDIF
+    \STATE Select top $q_b$ unpinned vertices respecting pairwise distance $\|\mathbf{p}_u - \mathbf{p}_v\|_2 \ge r_{\mathrm{ex}}$ (backfilling top scores if exhausted); update $\mathcal{P}$ and $d_{\mathrm{pin}}$.
+\ENDFOR
+\RETURN $\mathcal{P}$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Pan-Cancer 10x Xenium Atlas and Experimental Protocol}\label{sec:atlas}
+
+\subsection{Twelve-Tissue Multi-Organ Spatial Atlas}
+We assembled a multi-organ 10x Genomics Xenium benchmark totaling $N = 3{,}713{,}745$ cells and $|E| = 58{,}983{,}598$ directed paracrine edges across $12$ primary human tissues: $2$ healthy reference slides (\texttt{Healthy Lung} and \texttt{Healthy Colon}) and $10$ solid tumor resections (\texttt{Breast Rep1}, \texttt{Breast Rep2}, \texttt{NSCLC Lung}, \texttt{Pancreas}, \texttt{Skin Melanoma}, \texttt{Colon v1}, \texttt{Colorectal v2}, \texttt{Ovarian}, \texttt{Brain GBM}, and \texttt{Kidney}). Table~\ref{tab:p4_cohorts} summarizes cohort dimensions, active L--R axis counts ($1\text{--}16$ per slide, $2\text{--}16$ across malignant cohorts), and baseline immunosuppressive cell fractions ($x_0 > 0$). Representative tissue state landscapes appear in Fig.~\ref{fig:p4_dynamics}(a)--(d).
+
+For every cell, scalar suppressive phenotype state $x_0 \in [-1,1]$ combines malignant/checkpoint/stromal activation (\texttt{FOXP3}, \texttt{CTLA4}, \texttt{PDCD1}, \texttt{LAG3}, \texttt{HAVCR2}, \texttt{TIGIT}, \texttt{CD274}, \texttt{TGFB1}, \texttt{FAP}, \texttt{COL1A1}, \texttt{POSTN}, \texttt{SPP1}, \texttt{CD163}, \texttt{MRC1}, \texttt{VEGFA}, \texttt{EPCAM}, \texttt{KRT19}) minus cytotoxic effector signaling (\texttt{CD8A}, \texttt{CD8B}, \texttt{GZMA}, \texttt{GZMB}, \texttt{PRF1}, \texttt{NKG7}, \texttt{IFNG}, \texttt{CXCL9}, \texttt{CXCL10}, \texttt{IL7R}, \texttt{CD3D}, \texttt{CD3E}), and multi-pathway vectors $X_0 \in [-1,1]^{N\times 3}$ track Tumor Prolif/EMT (\texttt{EPCAM}, \texttt{MKI67}, \texttt{TOP2A}, \texttt{KRT8}, \texttt{KRT18}, \texttt{KRT19}, \texttt{ERBB2}, \texttt{CCND1}, \texttt{EGFR}, \texttt{CDH2}), Immune Suppression minus Effector activity, and CAF Stromal remodeling (\texttt{ACTA2}, \texttt{FAP}, \texttt{COL1A1}, \texttt{COL1A2}, \texttt{FN1}, \texttt{POSTN}, \texttt{PDGFRB}, \texttt{LUM}, \texttt{DCN}). From \texttt{Healthy Lung} ($292{,}906$ cells, $25$th-percentile $x_0 = -0.1990$) and \texttt{Healthy Colon} ($263{,}506$ cells, $+0.0525$), we fix healthy control targets at $x_{\mathrm{ref}} = -0.0732$ and $x_{\mathrm{ref},3} = [-0.3857, -0.0244, -0.1325]^\top$, strictly preventing data leakage from tumor evaluation cohorts. Cross-pathway coupling defaults to $K = [[0.45, 0.30, 0.25], [0.30, 0.45, 0.25], [0.25, 0.20, 0.55]]$, satisfying $\|K\|_\infty = 1$ in Theorem~\ref{thm:block}.
+
+\input{tables/p4_tab1_cohorts_dyn}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.77\textwidth]{figures/p4_fig2_xenium_dynamics.pdf}
+    \caption{Multi-organ Xenium dynamics across $12$ tissues. (a)--(d) Spatial immunosuppressive states $x_0$ in Breast Rep1, Pancreas, Colorectal v2, and Brain GBM. (e) Held-out $25\%$ checkerboard spatial block prediction $R^2$ across all $12$ cohorts. (f) Zero-shot cross-organ Pearson correlation $r$ using a single global linear L--R model transferred without fine-tuning.}
+    \label{fig:p4_dynamics}
+\end{figure*}
+
+\subsection{Held-Out Spatial Block Dynamics and Cross-Organ Transfer}
+Before evaluating pinning interventions, we verify that the directed L--R operator $W_{\mathrm{LR}}$ captures genuine physical spatial coupling rather than coordinate smoothness alone. On every tissue, we tile physical coordinates into $400\,\mu\text{m}$ square blocks and hold out the spatial checkerboard subset $(tile_x + tile_y) \equiv 0 \pmod{4}$ ($25\%$ of spatial tiles) completely during calibration. Using standardized neighbor-aggregated $24$-dimensional PCA features computed strictly on neighbor aggregates (excluding self-cell expression to prevent marker leakage), we benchmark \texttt{SPIC-MAS L-R} (two-layer $(64,32)$ MLP over 1-hop and 2-hop L--R neighbor signals plus scalar L--R flux) against an architecture-matched \texttt{Spatial GCN Iso} MLP over isotropic kernels $W_{\mathrm{iso}}$, directed graph attention (\texttt{GATv2 Directed}, neighbor-query architecture trained for $24$ epochs with AdamW \cite{brody2022gatv2}), one-step Ridge regression on $W_{\mathrm{LR}}x_0$ and $W_{\mathrm{iso}}x_0$, and \texttt{Coord-Only} coordinate polynomial MLP regression \cite{kipf2017semi}.
+
+Across all $12$ cohorts (Table~\ref{tab:p4_cohorts}, Fig.~\ref{fig:p4_dynamics}(e)), \texttt{SPIC-MAS L-R} attains the highest mean holdout $R^2 = 0.1492$ (Pearson $r = 0.3860$), outperforming \texttt{Spatial GCN Iso} ($0.1417$, $r=0.3741$), \texttt{Isotropic Avg} ($0.1282$), \texttt{Directed L-R} ($0.1277$), \texttt{GATv2 Directed} ($0.1239$), and \texttt{Coord-Only} ($0.0327$). Gains peak on richly structured Breast Rep2 ($0.2807$), Skin Melanoma ($0.2464$), and Breast Rep1 ($0.2359$). When transferring a single scalar Ridge model trained on Breast Rep1, NSCLC Lung, or Colon v1 zero-shot to all $10$ malignant tissues (Fig.~\ref{fig:p4_dynamics}(f)), \texttt{SPIC-MAS L-R} yields mean Pearson $r = 0.3627$ (range $0.2058\text{--}0.4753$, $R^2 = 0.1370$). Crucially, \texttt{Isotropic Spatial Transfer} matches this univariate correlation ($r = 0.3627$, $R^2 = 0.1373$) because Pearson $r$ is invariant to positive scalar slopes in one-dimensional neighborhood smoothing; directed L--R advantages emerge strongly in multivariate spatial prediction (\texttt{SPIC-MAS L-R} vs.\ \texttt{Coord-Only} and \texttt{Isotropic}) and directional closed-loop pinning stability.
+
+\subsection{Baselines, Evaluation Metrics, and Statistical Protocol}
+Across all $10$ malignant cohorts ($N=3{,}157{,}333$ cancer-tissue cells) and $5$ actuator budgets $B \in \{0.5\%, 1.0\%, 2.0\%, 5.0\%, 10.0\%\}$, we compare SPIC-MAS ($R=48, B_{\mathrm{rnd}}=10, r_{\mathrm{ex}}=18\,\mu\text{m}$) against $11$ comparators over $10$ stochastic seeds (seeds $42\text{--}51$ for randomized methods, deterministic for fixed-rule policies): \texttt{Primal-Only SPIC} ($r_{\mathrm{ex}}=18\,\mu\text{m}$ without adjoint solves), \texttt{Out-Degree + 18$\mu$m Excl.} and \texttt{CellChat + 18$\mu$m Excl.} (applying the exact same spatial exclusion filter as SPIC-MAS), raw \texttt{Out-Degree}, raw \texttt{CellChat L-R Hub} (25-step HITS principal hub score weighted by $1+0.25|x_0|$ \cite{jin2021cellchat}), \texttt{Fiedler Spectral} (unnormalized symmetric Laplacian $L_{\mathrm{sym}}$ squared-eigenvector score via 50-step LOBPCG \cite{fiedler1973algebraic}), personalized \texttt{PageRank} \cite{gleich2015pagerank}, \texttt{Uniform Spatial Grid}, \texttt{Tumor-Core Seed} (maximal $x_0$), \texttt{Random Pinning}, and \texttt{Immune-Only}. We evaluate: (1) harmonic resolvent stability margin $\mu_{\mathrm{res}}(\mathcal{P}) = (\frac{1}{N}\mathrm{Tr}(M(\mathcal{P})^{-1}))^{-1}$ evaluated on fixed held-out Rademacher probes (seed $2026$), (2) true SPD Lyapunov stability margin $\lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P}))$ via $80$-step seeded preconditioned LOBPCG, (3) reprogrammed fraction ($\Delta x < 0$ across cells with $x_0 > 0$), and (4) control energy $E_u$ in~\eqref{eq:energy}. To avoid pseudo-replication across correlated budget levels on the same tissue, all hypothesis tests operate strictly on the $n=10$ independent cancer cohorts using exact one-sided paired Wilcoxon tests per budget and on within-cohort budget means, with Benjamini--Hochberg FDR correction across the $11$ baselines \cite{benjamini1995controlling}. All GPU runs execute in PyTorch \texttt{2.14.1+cu130} with TF32 enabled on a shared \texttt{NVIDIA A100-SXM4-80GB} GPU (Section~\ref{sec:scaling}).
+
+\section{Empirical Pinning, Robustness, Multi-Pathway, and Scaling Results}\label{sec:results}
+
+\subsection{Resolvent Margin, Component Ablation, and Pareto Efficiency}\label{sec:stability}
+Table~\ref{tab:p4_pinning} and Fig.~\ref{fig:p4_budgets} summarize pinning outcomes across the $10$ cancer tissues and $10$ stochastic seeds ($50$ cohort--budget cells per method). On the primary harmonic resolvent stability margin $\mu_{\mathrm{res}}(\mathcal{P}) = (\frac{1}{N}\mathrm{Tr}(M(\mathcal{P})^{-1}))^{-1}$ evaluated over held-out probes, SPIC-MAS rises monotonically from $0.8903 \pm 0.0001$ at $B=0.5\%$, $0.9003 \pm 0.0001$ at $1.0\%$, $0.9174 \pm 0.0001$ at $2.0\%$, and $0.9610 \pm 0.0001$ at $5.0\%$ to $1.0247 \pm 0.0001$ at $10.0\%$ (Fig.~\ref{fig:p4_budgets}(a)). On the exact Perron-symmetrized Lyapunov margin $\lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P}))$, SPIC-MAS expands smoothly from $0.0784 \pm 0.0002$ ($B=0.5\%$) to $0.0797 \pm 0.0004$ ($1\%$), $0.0831 \pm 0.0010$ ($2\%$), $0.1006 \pm 0.0021$ ($5\%$), and $0.1341 \pm 0.0035$ ($10\%$), opening a $+38.7\%$ lead over spatially matched \texttt{Out-Degree (18$\mu$m)} ($0.0967$), $+67.8\%$ over raw \texttt{Out-Degree} ($0.0799$), $+68.3\%$ over \texttt{CellChat (18$\mu$m)} ($0.0797$), and $+73.5\%$ over \texttt{Fiedler Spectral} ($0.0773$, which stalls in boundary subgraphs). Strictly cohort-level ($n=10$) exact paired Wilcoxon tests with BH-FDR confirm that SPIC-MAS wins $10/10$ independent cancer cohorts over every single one of the $11$ comparators on both $\mu_{\mathrm{res}}$ ($q_{\mathrm{BH}} = 9.77\times 10^{-4}$; winning $50/50$ budget cells against $9$ baselines, $48/50$ against \texttt{Primal-Only SPIC}, and $46/50$ against \texttt{Out-Degree (18$\mu$m)}) and $\lambda_{\min}(\mathcal{S}_{\Xi})$ ($q_{\mathrm{BH}} = 9.77\times 10^{-4}$).
+
+Fig.~\ref{fig:p4_budgets}(b)--(c) exposes the fundamental energy--stability trade-off. Naive \texttt{Tumor-Core} seeding pushes amplitude conversion to $52.36\%$ at $B=10\%$ by expending $E_u = 0.1104$ normalized control energy directly on high-$x_0$ hubs, yet leaves global Lyapunov stability stuck at $\lambda_{\min,\Xi} = 0.0792$ ($40.9\%$ lower than SPIC-MAS). Conversely, SPIC-MAS drives $21.06\% \to 35.14\%$ reprogramming at $E_u = 0.0341$, achieving a $3.23$-fold energy reduction relative to \texttt{Tumor-Core} at $B=10\%$ ($3.71\times$ across $n=10$ cohort means, $0.0130$ vs.\ $0.0481$, $q_{\mathrm{BH}} = 2.69\times 10^{-3}$). Compared against fair \texttt{Out-Degree (18$\mu$m)}, SPIC-MAS cuts energy across $10/10$ cohorts ($0.0130$ vs.\ $0.0136$, $q_{\mathrm{BH}} = 2.69\times 10^{-3}$) at virtually identical reprogramming ($25.77\%$ vs.\ $25.81\%$, $q_{\mathrm{BH}} = 0.7176$), while significantly outperforming \texttt{Primal-Only SPIC} ($25.37\%$, $q_{\mathrm{BH}} = 4.30\times 10^{-3}$), \texttt{Fiedler}, \texttt{Immune-Only}, \texttt{CellChat (Raw)}, \texttt{PageRank}, \texttt{Uniform Grid}, and \texttt{Random} ($q_{\mathrm{BH}} \le 0.0384$). GPU pin-selection latency stays between $2.87\text{ s}$ ($2\%$) and $3.50\text{ s}$ ($10\%$).
+
+Fig.~\ref{fig:p4_budgets}(d) presents the full component ablation across all $10$ cancer slides at $B=2\%$: removing the adjoint linear solves (\texttt{Primal-Only SPIC}) drops $\mu_{\mathrm{res}}$ from $0.9174$ to $0.9132$, wiping out the entire advantage over \texttt{Out-Degree (18$\mu$m)} ($0.9133$). Replacing directed solves with symmetric $M_{\mathrm{sym}}$ probes (\texttt{SPIC Sym.\ Resolvent}) degrades both $\mu_{\mathrm{res}}$ ($0.9171$) and $\lambda_{\min,\Xi}$ ($0.0828$ vs.\ $0.0831$). Varying spatial repulsion $r_{\mathrm{ex}} \in \{0, 10, 18, 30\}\,\mu\text{m}$ raises $\mu_{\mathrm{res}}$ steadily ($0.9152 \to 0.9163 \to 0.9174 \to 0.9182$), while increasing adaptive batch rounds $B_{\mathrm{rnd}} \in \{1, 4, 10, 20\}$ recovers iterative Schur-complement complementarity from one-shot greedy ($0.9131$) up to $B_{\mathrm{rnd}}=10$ ($0.9174$) before saturating at $B_{\mathrm{rnd}}=20$ ($0.9178$).
+
+\input{tables/p4_tab2_pinning}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.77\textwidth]{figures/p4_fig3_pinning_budgets.pdf}
+    \caption{Multi-agent pinning benchmark ($10$ cancer cohorts $\times$ $5$ budgets $\times$ $12$ comparators $\times$ $10$ seeds). (a) Held-out harmonic resolvent margin $\mu_{\mathrm{res}}(\mathcal{P})$. (b) Reprogrammed fraction of initially suppressive cells ($x_0 > 0$). (c) Perron-symmetrized Lyapunov margin $\lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P}))$ vs.\ control energy $E_u$ at $B=5\%$ (open) and $B=10\%$ (filled), showing $3.23\times$ energy savings vs.\ Tumor-Core seeding. (d) Ten-cancer component ablation at $B=2\%$ isolating primal--adjoint sensitivity, operator directionality, spatial repulsion $r_{\mathrm{ex}}$, and batch rounds $B_{\mathrm{rnd}}$.}
+    \label{fig:p4_budgets}
+\end{figure*}
+
+\subsection{Autonomous Stromal CAF Niche Discovery Without Cell-Type Labels}\label{sec:niche}
+Although Algorithm~\ref{alg:spic} receives neither cell-lineage annotations nor gene markers after graph construction, it autonomously concentrates pins on stromal cancer-associated fibroblasts (CAFs). Across the $10$ cancer cohorts at $B=2.0\%$ (Table~\ref{tab:p4_niche_scaling}(a), Fig.~\ref{fig:p4_niche}), SPIC-MAS allocates $25.32\%$ of pins to CAFs, ranking first overall above \texttt{Primal-Only SPIC} ($23.81\%$), \texttt{Fiedler Spectral} ($22.80\%$), \texttt{CellChat (18$\mu$m)} ($22.52\%$), \texttt{Out-Degree (18$\mu$m)} ($22.17\%$), \texttt{Uniform Grid} ($20.84\%$), raw \texttt{Out-Degree} ($20.33\%$), raw \texttt{CellChat L-R} ($19.89\%$), \texttt{PageRank} ($18.96\%$), \texttt{Random} ($16.72\%$), and \texttt{Tumor-Core} ($9.48\%$). Stromal preference peaks in desmoplastic breast and melanoma slides: \texttt{Skin Melanoma} places $48.69\%$ of pins on CAFs (vs.\ $14.09\%$ tissue abundance), \texttt{Breast Rep2} reaches $46.94\%$ (vs.\ $20.30\%$), and \texttt{Breast Rep1} reaches $39.94\%$ (vs.\ $17.77\%$), while placement in \texttt{Colorectal v2} ($81.7\%$), \texttt{Ovarian} ($79.2\%$), and \texttt{Brain GBM} ($96.6\%$) targets tumor--immune interface corridors within $25\,\mu\text{m}$. Mathematically, CAFs bridge sender--receiver paracrine loops across segregated tumor and T-cell compartments, inflating primal--adjoint sensitivity $(M^{-2})_{vv}$ in~\eqref{eq:sm_exact}.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figures/p4_fig4_niche_caf_discovery.pdf}
+    \caption{Blind spatial bottleneck discovery at $B=2\%$ budget. (a)--(b) Spatial overlay of SPIC-MAS pins onto stromal CAF niches (gold) in Breast Rep1 ($39.94\%$) and Colorectal v2 ($18.6\%$, $81.7\%$ within $25\,\mu\text{m}$ tumor--immune border). (c) Mean selected-pin cell-type composition across $10$ cancer tissues ($25.32\%$ CAF for SPIC-MAS, ranking first across all $12$ policies without lineage supervision).}
+    \label{fig:p4_niche}
+\end{figure*}
+
+\subsection{Five-Family Networked Control Robustness and Theorem~\ref{thm:contraction} Contraction}\label{sec:robustness}
+We test Theorem~\ref{thm:robustness} across $4$ representative cohorts (\texttt{Breast Rep1}, \texttt{Pancreas}, \texttt{Colorectal v2}, \texttt{Brain GBM}) over $5$ seeds ($B=2.0\%$) across all $4$ core comparators (\texttt{SPIC-MAS}, \texttt{Out-Degree (18$\mu$m)}, \texttt{Fiedler}, \texttt{Random}) under five perturbation regimes (Table~\ref{tab:p4_multipath_robust}(b), Fig.~\ref{fig:p4_robust}(a)--(c)):
+\begin{enumerate}
+    \item \emph{Edge weight uncertainty ($\epsilon \in \{10\%, 20\%, 30\%\}$):} Under uniform multiplicative edge noise $\pm 30\%$, SPIC-MAS retains $97.95\%$ of SPD plant stability ($\lambda_{\min,\Xi}: 0.0838 \to 0.0826$, harmonic $\mu_{\mathrm{res}}: 0.9210 \to 0.9213$, $100.03\%$ retention; $21.25\%$ reprogramming), whereas \texttt{Fiedler} drops to $37.40\%$ retention ($\lambda_{\min,\Xi}=0.0294$), \texttt{Out-Degree (18$\mu$m)} plunges to $12.08\%$ ($0.0098$), and \texttt{Random} collapses to $0.68\%$ ($0.0005$) in exact agreement with bound~\eqref{eq:thm3_weight}.
+    \item \emph{Row-renormalized L--R link dropout ($10\%\text{--}40\%$):} When surviving edges are row-renormalized to hold total neighbor coupling invariant, deleting $40\%$ of directed links leaves SPIC-MAS at $99.72\%$ stability retention ($\lambda_{\min,\Xi} = 0.0841$, $21.94\%$ reprogramming), ahead of \texttt{Out-Degree (18$\mu$m)} ($95.41\%$, $0.0766$), \texttt{Fiedler} ($93.33\%$, $0.0726$), and \texttt{Random} ($89.31\%$, $0.0701$).
+    \item \emph{Unnormalized L--R link dropout ($10\%\text{--}40\%$):} Directly pruning directed links without row-renormalization strictly lowers row sums relative to self-damping $1+\eta$ (Theorem~\ref{thm:robustness}), elevating plant $\lambda_{\min,\Xi}$ to $0.4395$ ($\mu_{\mathrm{res}}=1.0642$) for SPIC-MAS versus $0.2733$ for \texttt{Out-Degree (18$\mu$m)}, $0.1619$ for \texttt{Fiedler}, and $0.0894$ for \texttt{Random}, while weaker paracrine propagation trims reprogramming from $21.26\%$ to $17.13\%$.
+    \item \emph{Actuator / pin dropout ($10\%\text{--}50\%$):} When half ($50\%$) of pinned actuators fail, SPIC-MAS maintains top plant stability ($\lambda_{\min,\Xi} = 0.0800$, $95.05\%$ retention; $\mu_{\mathrm{res}} = 0.9031$, $98.06\%$ retention; $19.79\%$ reprogramming) above \texttt{Out-Degree (18$\mu$m)} ($\lambda_{\min,\Xi}=0.0795$, $\mu_{\mathrm{res}}=0.9009$), \texttt{Random} ($0.0786$, $0.8957$), and \texttt{Fiedler} ($0.0778$, $0.8939$).
+    \item \emph{Spatial coordinate jitter ($5\text{--}20\,\mu\text{m}$):} Tested uniformly across all four policies under $\sigma_{\mathrm{jit}} = 20\,\mu\text{m}$ centroid displacement prior to deploying selected pins on the physical tissue graph, SPIC-MAS holds top $\mu_{\mathrm{res}} = 0.9138$ ($99.22\%$ retention) and top $\lambda_{\min,\Xi} = 0.0807$ ($95.93\%$, $21.19\%$ reprogramming), leading \texttt{Out-Degree (18$\mu$m)} ($0.9119$, $0.0797$), \texttt{Random} ($0.9080$, $0.0785$), and \texttt{Fiedler} ($0.9005$, $0.0776$).
+\end{enumerate}
+
+Empirical contraction certificates ($\alpha=0.35$, $\beta=1.0$, $\eta=0.08$, $g=2.5$) across all $10$ cancers corroborate Theorem~\ref{thm:contraction} (Table~\ref{tab:p4_niche_scaling}(b)): all runs verify critical threshold $\beta_{\mathrm{crit}} = 1.08$, weighted logarithmic norm $\mu_{\infty,v} = -0.0281$, and ISS gain $\gamma_{\mathrm{ISS}} = 35.61$ (mean potential $\|v\|_1/N$ decreases $19.10\%$ from $11.7637$ unpinned to $9.5163$, vs.\ $21.19\%$ for \texttt{Out-Degree (18$\mu$m)}, $14.77\%$ for \texttt{Random}, and $2.20\%$ for \texttt{Fiedler}). Crucially, while degree hubs lower single-step local row potentials slightly further, SPIC-MAS attains a $40\%$ tighter empirical $T=10$ global $\ell_\infty$ trajectory contraction ratio ($0.1988$, exponential rate $-0.1627$, versus \texttt{Fiedler} $0.2686$, \texttt{Out-Degree (18$\mu$m)} $0.3328$, and \texttt{Random}/\texttt{Unpinned} $0.3521$) by resolving multi-hop feedback chains. Mapping $(g,\beta) \in [0.5,6.0]\times\{0.8,1.0,1.2,1.5\}$ (Fig.~\ref{fig:p4_robust}(d)) verifies certified global contraction ($\mu_{\infty,v} \in [-0.0981, -0.0280]$) everywhere $\beta \le 1.0$, whereas $\beta \in \{1.2,1.5\} > \beta_{\mathrm{crit}}$ turns $\mu_{\infty,v}$ positive ($+0.0865$ to $+2.3134$).
+
+\input{tables/p4_tab3_multipathway_robust}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.77\textwidth]{figures/p4_fig5_robustness_contraction.pdf}
+    \caption{Five-family networked robustness ($B=2\%$, $4$ cohorts $\times$ $5$ seeds) and Theorem~\ref{thm:contraction} contraction bounds. (a) SPD Lyapunov stability under $\pm 10\%\text{--}30\%$ edge uncertainty ($97.95\%$ retention for SPIC-MAS vs.\ $12.08\%$ for Out-Degree 18$\mu$m). (b) Row-renormalized L--R link dropout ($10\%\text{--}40\%$, $99.72\%$ retention; callout shows unnormalized $0.4395$). (c) Actuator failure ($10\%\text{--}50\%$ failed pins, leading $\lambda_{\min,\Xi} = 0.0800$). (d) $(g, \beta)$ reprogramming heatmap overlaid with weighted contraction measure $\mu_{\infty,v}$ (asterisks mark certified global contraction $\mu_{\infty,v} < 0$).}
+    \label{fig:p4_robust}
+\end{figure*}
+
+\subsection{Coupled Three-Pathway Kronecker Pinning (\texttt{Block-SPIC-MAS})}\label{sec:multipathway}
+Evaluating Theorem~\ref{thm:block} across all $10$ cancers ($5$ seeds, $B=2.0\%$, $\beta=1.0$, $\eta=0.08$, $g=2.5$), \texttt{Block-SPIC-MAS} jointly steers Tumor EMT ($43.10\%$), Immune Exhaustion ($53.30\%$), and CAF Stromal ($48.30\%$) axes simultaneously, attaining $48.43\%$ coupled three-channel reprogramming at $E_u = 0.0089$ normalized control energy (Table~\ref{tab:p4_multipath_robust}(a), Fig.~\ref{fig:p4_multi}). This delivers a $1.81$-fold energy savings compared with \texttt{Tumor-Core} seeding ($48.61\%$ at $E_u = 0.0162$), lower energy than \texttt{Out-Degree (18$\mu$m)} ($0.0089$ vs.\ $0.0093$), raw \texttt{Out-Degree} ($48.44\%$ at $0.0092$), \texttt{Uniform Grid} ($47.17\%$ at $0.0095$), \texttt{Random} ($46.97\%$ at $0.0095$), and \texttt{CellChat} ($43.96\%$ at $0.0090$), and $+5.76$ percentage points higher joint conversion than \texttt{Fiedler} ($42.67\%$ at $0.0086$). While \texttt{Out-Degree (18$\mu$m)} reaches slightly higher unpenalized joint state flipping ($49.14\%$ vs.\ $48.43\%$) by tolerating higher input amplitude ($E_u = 0.0093$), \texttt{Block-SPIC-MAS} directly optimizes the Kronecker resolvent trace criterion in Theorem~\ref{thm:block}. Per-organ breakdown (Fig.~\ref{fig:p4_multi}(c)) exceeds $59\%$ simultaneous triple-axis clearance in Pancreas ($66.84\%$), NSCLC Lung ($63.54\%$), Ovarian ($61.88\%$), and Brain GBM ($59.34\%$).
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.74\textwidth]{figures/p4_fig6_multipathway_control.pdf}
+    \caption{Theorem~\ref{thm:block} coupled three-pathway Kronecker pinning across $10$ cancer tissues ($B=2\%$, $5$ seeds). (a) Reprogrammed percentages on Tumor EMT, Immune Exhaustion, CAF Stromal, and joint vector states. (b) Energy--reprogramming frontier (\texttt{Block-SPIC-MAS} reaches $48.43\%$ joint conversion at $1.81\times$ lower energy than \texttt{Tumor-Core}). (c) Cohort-specific three-channel profile.}
+    \label{fig:p4_multi}
+\end{figure*}
+
+\subsection{Theorem~\ref{thm:hutchinson} Probe Concentration and Connected $10^4 \to 10^6$ A100 Scaling}\label{sec:scaling}
+On a dense $N=1{,}200$ sub-tissue benchmark ($k=60$, $10$ seeds) tractable for exact Sherman--Morrison pinning (Fig.~\ref{fig:p4_scaling}(a)), relative resolvent trace estimation error falls smoothly with probe count $R$: $2.07\% \pm 1.33\%$ at $R=8$ ($14.31\%$ SM suboptimality gap), $1.53\% \pm 0.67\%$ at $R=16$, $0.62\% \pm 0.51\%$ at $R=32$, and $0.50\% \pm 0.41\%$ ($8.14\% \pm 1.73\%$ gap, pin Jaccard $0.323$) at our default $R=48$, saturating near $0.32\% \pm 0.30\%$ by $R=192$ ($0.393$ Jaccard). Across all $8$ probe counts and $10$ seeds ($80$ graphs), $80$-step seeded preconditioned LOBPCG matches exact sparse \texttt{eigsh} on $\lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P}))$ with $0.000\%$ relative discrepancy ($< 10^{-5}$).
+
+To benchmark large-scale scalability on a single physically connected spatial manifold rather than disconnected crops, we spatially stitch \texttt{Brain GBM} ($815{,}033$ cells) with a contiguous boundary slice of \texttt{Colon v1} ($184{,}967$ cells overlapping along a $15\,\mu\text{m}$ seam, forming $3{,}975$ cross-seam directed L--R edges; total $N=1{,}000{,}000$, $|E|=15{,}995{,}290$) and take connected radial prefixes $N=10{,}000 \to 1{,}000{,}000$ on a shared \texttt{NVIDIA A100-SXM4-80GB} GPU ($99\%$ multi-tenant SM utilization, $19.6\text{--}22.9$ GB total GPU memory; Table~\ref{tab:p4_niche_scaling}(b), Fig.~\ref{fig:p4_scaling}(b)--(c)). Exact Sherman--Morrison scales as $N^{3.07}$ ($8.130\text{ s}$ at $N=3{,}000$ cells, $144.0\text{ MB}$). In sharp contrast, scalar \texttt{SPIC-MAS} ($R=48$) executes full pin selection across $N=10{,}000 \to 100{,}000 \to 500{,}000 \to 1{,}000{,}000$ cells in $0.181\text{ s} \to 1.087\text{ s} \to 5.209\text{ s} \to \mathbf{10.128\text{ s}}$ (empirical exponent $N^{0.92}$) and $28.4 \to 206.3 \to 1{,}002.5 \to \mathbf{1{,}998.0\text{ MB}}$ ($1.95\text{ GB}$) peak VRAM. Three-channel \texttt{Block-SPIC-MAS} ($d=3, R=24$) scales cleanly across the exact same $10^6$-cell connected manifold in $\mathbf{11.846\text{ s}}$ ($N^{0.87}$) and $\mathbf{3{,}199.9\text{ MB}}$ ($3.12\text{ GB}$), demonstrating over $330$-fold node reach beyond dense $\mathcal{O}(N^2)$ resolvent solvers inside $4\%$ of A100 memory.
+
+\input{tables/p4_tab4_niche_scaling}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.74\textwidth]{figures/p4_fig7_hutchinson_scaling.pdf}
+    \caption{Theorem~\ref{thm:hutchinson} trace concentration and connected A100 million-cell scaling. (a) Relative resolvent trace error, LOBPCG-vs-\texttt{eigsh} eigenvalue error ($0.000\%$ max), and exact Sherman--Morrison suboptimality gap vs.\ probe count $R$ ($N=1{,}200$, $10$ seeds). (b)--(c) Wall-clock runtime ($N^{0.92}$ scalar, $N^{0.87}$ 3-channel vs.\ $N^{3.07}$ exact Sherman--Morrison) and peak GPU memory up to $1{,}000{,}000$ spatially stitched Xenium cells ($16.00$M directed edges).}
+    \label{fig:p4_scaling}
+\end{figure*}
+
+\section{Discussion and Limitations}\label{sec:discussion}
+
+Integrating directed paracrine physics with $M$-matrix resolvent optimization exposes why centrality alone underperforms in solid tumors: stromal CAFs relay signaling between tumor nests and lymphocytes despite lower signal amplitude. Three limitations warrant attention:
+\begin{enumerate}
+    \item \emph{Snapshot dynamics and univariate transfer:} Xenium profiles capture static snapshots rather than longitudinal perturbations, restricting validation to spatial holdout regression. In zero-shot univariate transfer across $10$ tissues, linear correlation $r = 0.3627$ matches isotropic smoothing ($r = 0.3627$) because Pearson correlation absorbs scalar slopes, while \texttt{Out-Degree (18$\mu$m)} trades higher energy ($0.0093$ vs.\ $0.0089$) for marginally higher multi-pathway flipping ($49.14\%$ vs.\ $48.43\%$). Multi-channel directional signatures better separate L--R specificity from diffusion.
+    \item \emph{Open-loop batch pinning and dropout normalization:} Algorithm~\ref{alg:spic} computes pins $\mathcal{P}$ offline rather than updating them online via receding-horizon observers under cell migration. Contrasting unnormalized ($\lambda_{\min,\Xi} = 0.4395$) against row-renormalized ($\lambda_{\min,\Xi} = 0.0841$) link deletion confirms dropout behavior depends on homeostatic normalization assumptions.
+    \item \emph{Targeted Xenium panels and shared-GPU latency:} Targeted probe panels ($313\text{--}480$ genes) limit active L--R pairs to $1\text{--}16$ per slide (\texttt{Healthy Colon}: $1$; \texttt{Pancreas}/\texttt{Kidney}: $2$). Moreover, $10^4 \to 10^6$ latencies (\texttt{10.128 s} scalar, \texttt{11.846 s} 3-channel) ran under concurrent multi-tenant A100 load ($99\%$ utilization, $19.6\text{--}22.9$ GB total) and represent conservative upper bounds, while peak VRAM (\texttt{1.95 GB} and \texttt{3.12 GB}) reflects exact per-process allocations.
+\end{enumerate}
+
+\section{Conclusion}\label{sec:conclusion}
+
+SPIC-MAS bridges directed pinning control and subcellular spatial oncology at million-cell scale. Grounding paracrine networks into nonsingular $M$-matrices and three-pathway Kronecker operators yields certified global $\ell_\infty$ contraction, perturbation bounds up to $\pm 30\%$ weight noise and $50\%$ actuator loss, and an $\mathcal{O}(|E|KR)$ GPU oracle. Across $3.71$M Xenium cells and $10$ cancers, SPIC-MAS wins $10/10$ cohorts over all $11$ comparators ($q \le 9.77\times 10^{-4}$), uncovers stromal CAF relays without labels, and executes million-cell coupled pin selection within $3.12$~GB VRAM.
+
+\appendices
+\small
+\setlength{\abovedisplayskip}{4pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{4pt plus 1pt minus 1pt}
+
+\section{Proof of Proposition~\ref{prop:mmatrix}}\label{app:prop1}
+\begin{proof}
+By construction~\eqref{eq:w_norm}, $W_{\mathrm{LR},ij} \ge 0$, $W_{\mathrm{LR},ii} = 0$, and $\sum_{j \neq i} W_{\mathrm{LR},ij} \le \|W_{\mathrm{LR}}\|_\infty \le 1$. Consequently, off-diagonal entries of $M(\mathcal{P}) = (1+\eta)I_N - W_{\mathrm{LR}} + gD_{\mathcal{P}}$ satisfy $M_{ij}(\mathcal{P}) = -W_{\mathrm{LR},ij} \le 0$ ($i \neq j$), making $M(\mathcal{P})$ a $Z$-matrix. Its strict row-wise diagonal dominance excess satisfies
+\begin{equation}
+\begin{split}
+    |M_{ii}(\mathcal{P})| - \sum_{j \neq i} |M_{ij}(\mathcal{P})| &= (1{+}\eta + g\mathbf{1}_{\mathcal{P},i}) - \sum_{j \neq i} W_{\mathrm{LR},ij} \\
+    &\ge \eta + g\mathbf{1}_{\mathcal{P},i} \ge \eta > 0.
+\end{split}
+\end{equation}
+By Gershgorin's disk theorem, every eigenvalue $\mu$ of $M(\mathcal{P})$ lies inside $\bigcup_i \{z \in \mathbb{C} : |z - (1+\eta+g\mathbf{1}_{\mathcal{P},i})| \le \sum_{j\neq i}W_{\mathrm{LR},ij}\}$, giving $\operatorname{Re}(\mu) \ge \eta > 0$. A strictly row diagonally dominant $Z$-matrix with positive diagonal is a nonsingular $M$-matrix \cite{berman1994nonnegative}, implying $M(\mathcal{P})^{-1} \ge 0$ entrywise with positive diagonals (since $(M^{-1})_{ii} \ge M_{ii}^{-1} > 0$). Applying identical reasoning with $g/\alpha \ge 0$ establishes the same conclusions for $M_\alpha(\mathcal{P})$.
+
+For claim~2, summing each row of $M(\mathcal{P})v = \mathbf{1}$ where $v = M(\mathcal{P})^{-1}\mathbf{1} \ge 0$ yields $(1+\eta+g\mathbf{1}_{\mathcal{P},i})v_i = 1 + \sum_{j\neq i}W_{\mathrm{LR},ij}v_j$. At index $i^* \in \arg\max_i v_i$, $(\eta + g\mathbf{1}_{\mathcal{P},i^*})\|v\|_\infty \le 1$, so $v_i \le \|v\|_\infty \le 1/\eta$. Lower bounding $\sum_{j\neq i}W_{\mathrm{LR},ij}v_j \ge 0$ and noticing $\|W_{\mathrm{LR}}\|_\infty \le 1$ gives $1/(\eta + 1 + g\mathbf{1}_{\mathcal{P},i}) \le v_i$ (and conservatively $\ge 1/(\eta+2+g\mathbf{1}_{\mathcal{P},i})$).
+
+For claim~3, rewrite the steady-state condition of~\eqref{eq:scalar_ode} ($\omega \equiv 0$) as the fixed-point map $x = \Phi(x)$ where $\Phi_i(x) = \frac{\alpha(W_{\mathrm{LR}}\tanh(\beta x))_i + g\mathbf{1}_{\mathcal{P},i}x_{\mathrm{ref}}}{\alpha(1+\eta) + g\mathbf{1}_{\mathcal{P},i}}$. Because $|\tanh(\beta a) - \tanh(\beta b)| \le \beta|a-b|$, for any $x,y \in \mathbb{R}^N$,
+\begin{equation}
+    \|\Phi(x) - \Phi(y)\|_\infty \le \frac{\alpha \beta \|W_{\mathrm{LR}}\|_\infty}{\alpha(1+\eta)}\|x-y\|_\infty = \frac{\beta}{\beta_{\mathrm{crit}}}\|x-y\|_\infty.
+\end{equation}
+For claim~4, set $M_0 = M(\emptyset)$. Because $M_0$ is a nonsingular $M$-matrix with strictly positive diagonals, $M_0^{-1} \ge 0$ satisfies $(M_0^{-1})_{ii} \ge (1+\eta)^{-1} > 0$, so both $v_0 = M_0^{-1}\mathbf{1}$ and $u_0 = M_0^{-\top}\mathbf{1}$ are strictly positive entrywise. With $\Xi = \mathrm{diag}(u_0 / v_0) \succ 0$, we have $\Xi v_0 = u_0$ and therefore
+\begin{equation*}
+\begin{split}
+    \mathcal{L}_{\Xi}(\emptyset)v_0 &= \frac{1}{2}\big(\Xi M_0 v_0 + M_0^\top \Xi v_0\big) \\
+    &= \frac{1}{2}\big(\Xi\mathbf{1} + M_0^\top u_0\big) = \frac{1}{2}(u_0 + \mathbf{1}) > 0.
+\end{split}
+\end{equation*}
+Since $\mathcal{L}_{\Xi}(\emptyset)$ is a symmetric $Z$-matrix satisfying $\mathcal{L}_{\Xi}(\emptyset)v_0 > 0$ for a strictly positive vector $v_0 > 0$, it is a symmetric nonsingular $M$-matrix and hence strictly positive definite \cite{berman1994nonnegative}. Adding $g\Xi D_{\mathcal{P}} \succeq 0$ preserves positivity $\mathcal{L}_{\Xi}(\mathcal{P}) \succeq \mathcal{L}_{\Xi}(\emptyset) \succ 0$, and similarity scaling $\mathcal{S}_{\Xi}(\mathcal{P}) = \Xi^{-1/2}\mathcal{L}_{\Xi}(\mathcal{P})\Xi^{-1/2} \succ 0$ inherits strict positive definiteness.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:contraction}}\label{app:thm1}
+\begin{proof}
+Differentiating~\eqref{eq:scalar_ode} yields diagonal Jacobian entries $J_{ii}(x) = -\alpha(1+\eta) - g\mathbf{1}_{\mathcal{P},i}$ and nonnegative off-diagonal entries $J_{ij}(x) = \alpha\beta W_{\mathrm{LR},ij}\operatorname{sech}^2(\beta x_j) \in [0, \alpha\beta W_{\mathrm{LR},ij}]$. Taking the standard unweighted $\ell_\infty$ matrix measure $\mu_\infty(J_{\mathcal{P}}(x)) = \max_i(J_{ii}(x) + \sum_{j\neq i}|J_{ij}(x)|) \le -\alpha(1+\eta) + \alpha\beta\|W_{\mathrm{LR}}\|_\infty$ directly yields claim~1 whenever $\beta < \beta_{\mathrm{crit}}$.
+
+For claim~2, Proposition~\ref{prop:mmatrix} guarantees $v(\mathcal{P}) = M_\alpha(\mathcal{P})^{-1}\mathbf{1} > 0$, satisfying $(1+\eta + \frac{g}{\alpha}\mathbf{1}_{\mathcal{P},i})v_i - (W_{\mathrm{LR}}v)_i = 1$, i.e., $(W_{\mathrm{LR}}v)_i = (1+\eta + \frac{g}{\alpha}\mathbf{1}_{\mathcal{P},i})v_i - 1$. Evaluating the $v$-weighted $\ell_\infty$ matrix measure \cite{bullo2024contraction} via $\operatorname{sech}^2(\cdot) \le 1$ gives, for every row $i \in \mathcal{V}$,
+\begin{align}
+    J_{ii}(x) + \sum_{j \neq i}|J_{ij}(x)|\frac{v_j}{v_i}
+    &\le -\big(\alpha(1{+}\eta) {+} g\mathbf{1}_{\mathcal{P},i}\big) + \alpha\beta\frac{(W_{\mathrm{LR}}v)_i}{v_i} \nonumber\\
+    &= \frac{(\beta{-}1)\big(\alpha(1{+}\eta){+}g\mathbf{1}_{\mathcal{P},i}\big)v_i - \alpha\beta}{v_i} \nonumber\\
+    &= (\beta{-}1)\big(\alpha(1{+}\eta){+}g\mathbf{1}_{\mathcal{P},i}\big) - \frac{\alpha\beta}{v_i}. \label{eq:weighted_row_calc}
+\end{align}
+Maximizing~\eqref{eq:weighted_row_calc} over $i \in \mathcal{V}$ gives the left inequality in~\eqref{eq:thm1_bound}. When $\beta \le 1$, the first term is nonpositive and $v_i \le \|v(\mathcal{P})\|_\infty$, yielding the uniform upper bound $-\alpha\beta/\|v(\mathcal{P})\|_\infty < 0$.
+
+For claim~3, let $e(t) = x(t) - \tilde{x}(t)$ and $\delta_\omega(t) = \omega(t) - \tilde{\omega}(t)$. By the Mean Value Theorem for vector fields, $\dot{e}(t) = \big(\int_0^1 J_{\mathcal{P}}(\tilde{x}(t)+\theta e(t))\,d\theta\big)e(t) + \delta_\omega(t)$. Since $\mu_{\infty,v}(\cdot)$ is subadditive and bounded above by $-c(\mathcal{P})$ along the segment, Coppel's differential inequality \cite{vidyasagar1978matrix,bullo2024contraction} yields the upper Dini derivative $D^+\|e(t)\|_{\infty,v} \le -c(\mathcal{P})\|e(t)\|_{\infty,v} + \|\delta_\omega(t)\|_{\infty,v}$. Integrating~\eqref{eq:thm1_iss} by Gronwall's comparison lemma establishes $L_\infty$ ISS with gain $1/c(\mathcal{P})$.
+
+For claim~4, when $\mathcal{P}_1 \subset \mathcal{P}_2$, $M_\alpha(\mathcal{P}_2) = M_\alpha(\mathcal{P}_1) + \frac{g}{\alpha}D_{\mathcal{P}_2 \setminus \mathcal{P}_1}$. Left- and right-multiplying by the nonnegative inverses gives $v(\mathcal{P}_1) - v(\mathcal{P}_2) = \frac{g}{\alpha}M_\alpha(\mathcal{P}_2)^{-1}D_{\mathcal{P}_2 \setminus \mathcal{P}_1}v(\mathcal{P}_1) \ge 0$, strictly positive on pinned indices and ancestors reaching $\mathcal{P}_2 \setminus \mathcal{P}_1$.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:hutchinson}}\label{app:thm2}
+\begin{proof}
+Write $M(\mathcal{P}) = D(\mathcal{P}) - W_{\mathrm{LR}}$ where $D(\mathcal{P}) = (1+\eta)I_N + gD_{\mathcal{P}}$. With step size $\omega_{\mathrm{jac}} = 1$ (and symmetrically bounded below $1$ for $\omega_{\mathrm{jac}} \in (0,1]$), the Jacobi iteration error $E^{(t)} := Y^{(t)} - M(\mathcal{P})^{-1}Z$ satisfies $E^{(t+1)} = D(\mathcal{P})^{-1}W_{\mathrm{LR}}E^{(t)}$. Since $D_{ii}(\mathcal{P}) \ge 1+\eta$ and $\|W_{\mathrm{LR}}\|_\infty \le 1$, $\rho_{\mathrm{Jac}} = \|D(\mathcal{P})^{-1}W_{\mathrm{LR}}\|_\infty \le \frac{1}{1+\eta} < 1$. Because $E^{(0)} = -M(\mathcal{P})^{-1}W_{\mathrm{LR}}D(\mathcal{P})^{-1}Z$ and $\|M(\mathcal{P})^{-1}\|_\infty \le \frac{1}{\eta}$ by Proposition~\ref{prop:mmatrix}, induction over $K_{\mathrm{it}}$ iterations yields $\|E^{(K_{\mathrm{it}})}\|_\infty \le \frac{\rho_{\mathrm{Jac}}^{K_{\mathrm{it}}}}{\eta}\|Z\|_\infty$ (for damped $\omega_{\mathrm{jac}} \in (0,1]$, convergence holds with spectral radius at most $1 - \omega_{\mathrm{jac}}(1-\rho_{\mathrm{Jac}}) < 1$). Analogous contraction holds for $(M(\mathcal{P})^\top)^{-1}$ in $\ell_1/\ell_\infty$-dual norms using $\|W_{\mathrm{LR}}\|_1$.
+
+For claim~2, denote $R(\mathcal{P}) := M(\mathcal{P})^{-1} \ge 0$ and $F(\mathcal{P}) = \mathrm{Tr}(R(\emptyset)) - \mathrm{Tr}(R(\mathcal{P}))$. Monotonicity follows from~\eqref{eq:sm_exact} because $(R(\mathcal{P})^2)_{vv} = \sum_{u} R(\mathcal{P})_{vu} R(\mathcal{P})_{uv} \ge (R(\mathcal{P})_{vv})^2 > 0$. To prove the explicit weak submodularity ratio \cite{das2011submodular,summers2016submodularity}, take any disjoint sets $\mathcal{A}$ and $\mathcal{S} = \{v_1,\dots,v_m\}$, and let $\mathcal{A}_{j-1} = \mathcal{A}\cup\{v_1,\dots,v_{j-1}\}$. By the resolvent identity for $\mathcal{A} \subseteq \mathcal{A}_{j-1}$,
+\begin{equation*}
+    R(\mathcal{A}) - R(\mathcal{A}_{j-1}) = g\,R(\mathcal{A}) D_{\mathcal{A}_{j-1}\setminus\mathcal{A}} R(\mathcal{A}_{j-1}) \ge 0
+\end{equation*}
+entrywise, so squaring entrywise-ordered nonnegative matrices yields $(R(\mathcal{A}_{j-1})^2)_{v_j v_j} \le (R(\mathcal{A})^2)_{v_j v_j}$. Furthermore, since $v_j \notin \mathcal{A}_{j-1}$, the $(v_j,v_j)$ diagonal entry of $M(\mathcal{A}_{j-1})$ equals $1+\eta$, so its Neumann series lower bound gives $R(\mathcal{A}_{j-1})_{v_j v_j} \ge (1+\eta)^{-1}$, whereas Proposition~\ref{prop:mmatrix}(2) gives $R(\mathcal{A})_{v_j v_j} \le \|R(\emptyset)\|_\infty \le \eta^{-1}$. Combining numerator and denominator bounds for every $j \in \{1,\dots,m\}$ yields
+\begin{equation*}
+    \frac{g(R(\mathcal{A})^2)_{v_j v_j}}{1 + g R(\mathcal{A})_{v_j v_j}} \ge \frac{1 + \frac{g}{1+\eta}}{1 + \frac{g}{\eta}} \cdot \frac{g(R(\mathcal{A}_{j-1})^2)_{v_j v_j}}{1 + g R(\mathcal{A}_{j-1})_{v_j v_j}},
+\end{equation*}
+and summing over $j=1,\dots,m$ establishes $\sum_{v\in\mathcal{S}}(F(\mathcal{A}\cup\{v\})-F(\mathcal{A})) \ge \alpha_s(F(\mathcal{A}\cup\mathcal{S})-F(\mathcal{A}))$ with $\alpha_s \ge \frac{\eta(1+\eta+g)}{(1+\eta)(\eta+g)} > 0$.
+
+For claim~3, define exact-solve probe averages
+\begin{align*}
+    \bar{d}_{1,v} &= \tfrac{1}{R}\textstyle\sum_{r=1}^R Z_{vr}(M^{-1}Z)_{vr}, \\
+    \bar{d}_{2,v} &= \tfrac{1}{R}\textstyle\sum_{r=1}^R (M^{-\top}Z)_{vr}(M^{-1}Z)_{vr}.
+\end{align*}
+Each estimator averages $R$ independent bilinear forms $z^\top A z$ of Rademacher vectors $z^{(r)} \sim \mathrm{Unif}(\{\pm 1\}^N)$ with $A = e_v e_v^\top M^{-1}$ and $A' = M^{-1}e_v e_v^\top M^{-\top}$. By the Hanson--Wright inequality \cite{roosta2015improved}, since $\|A\|_F \le \|M^{-1}\|_\infty/\eta^{1/2}$ and $\|A'\|_F \le \eta^{-2}$, empirical errors decay exponentially in $R$:
+\begin{equation*}
+    \mathbb{P}\big(|\bar{d}_{1,v} - (M^{-1})_{vv}| > t_1\big) \le 2\exp\!\Big(-c_1 R \min\!\big(\tfrac{t_1^2}{\|A\|_F^2}, \tfrac{t_1}{\|A\|_2}\big)\Big),
+\end{equation*}
+with an analogous tail bound for $\bar{d}_{2,v}$. Applying a union bound across all $N$ vertices with failure probability $\delta/(2N)$ and combining the Lipschitz modulus $L_\Delta = \mathcal{O}(g)$ of $\phi(d_1, d_2) = g d_2/(1+g d_1)$ over $d_1 \ge 0$ with the Jacobi bias term $\mathcal{O}(\rho_{\mathrm{Jac}}^{K_{\mathrm{it}}}/\eta^2)$ yields uniform error $\epsilon_s$. Standard $\epsilon_s$-perturbed greedy analysis on $\alpha_s$-weakly submodular functions \cite{nemhauser1978analysis,das2011submodular} achieves $(1 - e^{-\alpha_s})F(\mathcal{P}^*) - \mathcal{O}(k\epsilon_s)$.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:robustness}}\label{app:thm3}
+\begin{proof}
+For claim~1, let $\Delta_W = \widehat{W} - W_{\mathrm{LR}}$ satisfy $|\Delta_{W,ij}| \le \epsilon W_{\mathrm{LR},ij}$ with $\widehat{W}_{ij} \ge 0$ and $\widehat{W}_{ii} = 0$, and let $E_W := \Xi^{1/2}\Delta_W \Xi^{-1/2}$. The symmetric perturbation to $\mathcal{S}_{\Xi}(\mathcal{P})$ is $\Delta_{\mathrm{sym}} = -\frac{1}{2}(E_W + E_W^\top)$. By Hölder's inequality for matrix induced norms, $\|\Delta_{\mathrm{sym}}\|_2 \le \frac{1}{2}(\|E_W\|_2 + \|E_W^\top\|_2) \le \frac{\epsilon}{2}(\|\Xi^{1/2}W_{\mathrm{LR}}\Xi^{-1/2}\|_\infty + \|\Xi^{1/2}W_{\mathrm{LR}}\Xi^{-1/2}\|_1)$. Applying Weyl's eigenvalue perturbation inequality to $\widehat{\mathcal{S}}_{\Xi}(\mathcal{P}) = \mathcal{S}_{\Xi}(\mathcal{P}) + \Delta_{\mathrm{sym}}$ proves~\eqref{eq:thm3_weight}. Moreover, row sums of $\widehat{W}$ are at most $(1+\epsilon)\|W_{\mathrm{LR}}\|_\infty$, preserving strict diagonal dominance $(1+\eta) - (1+\epsilon)\|W_{\mathrm{LR}}\|_\infty \ge \eta - \epsilon\|W_{\mathrm{LR}}\|_\infty > 0$ whenever $\epsilon < \eta/\|W_{\mathrm{LR}}\|_\infty$.
+
+For claim~2, unnormalized edge deletion yields $\widehat{W}_{\mathrm{drop}} = W_{\mathrm{LR}} - \Delta_{\mathrm{drop}}$ with $0 \le \widehat{W}_{\mathrm{drop}} \le W_{\mathrm{LR}}$. Hence $M_{\mathrm{drop}}(\mathcal{P}) = (1+\eta)I_N - \widehat{W}_{\mathrm{drop}} + gD_{\mathcal{P}} \ge M(\mathcal{P})$ as $Z$-matrices, which increases row diagonal dominance relative to self-damping $(1+\eta)I_N$ while weakening intercellular amplification along deleted links. Row-renormalizing surviving edges keeps $\|\widehat{W}_{\mathrm{renorm}}\|_\infty \le 1$, so Proposition~\ref{prop:mmatrix} holds for every non-isolated dropout topology.
+
+For claim~3, losing failed pins $\mathcal{F} \subset \mathcal{P}$ leaves active pins $\mathcal{P}_{\mathrm{act}} = \mathcal{P}\setminus\mathcal{F} \supseteq \emptyset$. Because $g D_{\mathcal{P}_{\mathrm{act}}} \succeq 0$, $\mathcal{S}_{\Xi}(\mathcal{P}_{\mathrm{act}}) = \mathcal{S}_{\Xi}(\emptyset) + g D_{\mathcal{P}_{\mathrm{act}}} \succeq \mathcal{S}_{\Xi}(\emptyset) \succ 0$, guaranteeing $\lambda_{\min}(\mathcal{S}_{\Xi}(\mathcal{P}_{\mathrm{act}})) \ge \lambda_{\min}(\mathcal{S}_{\Xi}(\emptyset)) > 0$ regardless of dropout fraction up to $|\mathcal{F}| = |\mathcal{P}|$.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:block}}\label{app:thm4}
+\begin{proof}
+Since $W_{\mathrm{LR}} \ge 0$ with $W_{\mathrm{LR},ii}=0$ and $K \ge 0$, the Kronecker product $W_{\mathrm{LR}}\otimes K$ is entrywise nonnegative with zero diagonal blocks along each cell's $d\times d$ block diagonal, so all off-diagonal entries of $M_{\mathrm{blk}}(\mathcal{P})$ in~\eqref{eq:M_blk} are nonpositive ($Z$-matrix). Using $\|A \otimes B\|_\infty = \|A\|_\infty \|B\|_\infty$, the absolute row sum of $W_{\mathrm{LR}} \otimes K$ in any row $(i,c)$ satisfies $\sum_{j,s} (W_{\mathrm{LR},ij}K_{cs}) = (\sum_j W_{\mathrm{LR},ij})(\sum_s K_{cs}) \le \|W_{\mathrm{LR}}\|_\infty \|K\|_\infty \le 1$. Thus the strict diagonal dominance excess in row $(i,c)$ is at least $(1+\eta+g\mathbf{1}_{\mathcal{P},i}) - 1 \ge \eta > 0$, proving claim~1 exactly as in Proposition~\ref{prop:mmatrix}.
+
+For claim~2, define $\tilde{v}_{\mathrm{blk}} = M_{\mathrm{blk},\alpha}(\mathcal{P})^{-1}\mathbf{1}_{dN} > 0$. Since the coupled Jacobian $J_{\mathrm{blk}}(X)$ in cell-major order has diagonal $-\alpha(1+\eta)I_{dN} - g(D_{\mathcal{P}}\otimes I_d)$ and nonnegative off-diagonal weights $\alpha\beta(W_{\mathrm{LR}}\otimes K)\operatorname{diag}(\operatorname{sech}^2(\beta \mathbf{x})) \le \alpha\beta(W_{\mathrm{LR}}\otimes K)$, applying the identical telescoping calculation~\eqref{eq:weighted_row_calc} on $\tilde{v}_{\mathrm{blk}}$ establishes global weighted $\ell_\infty$ exponential contraction for $\beta \le 1$ with rate $\ge \alpha\beta / \|\tilde{v}_{\mathrm{blk}}\|_\infty > 0$.
+
+For claim~3, pinning cell $v \notin \mathcal{P}$ updates $M_{\mathrm{blk}}(\mathcal{P})$ by the symmetric rank-$d$ term $g E_v E_v^\top$ where $E_v = e_v \otimes I_d \in \mathbb{R}^{dN\times d}$. Applying the block Woodbury matrix identity \cite{hager1989updating} gives
+\begin{equation}
+\begin{split}
+    \big(M_{\mathrm{blk}} + gE_v E_v^\top\big)^{-1} &= M_{\mathrm{blk}}^{-1} - M_{\mathrm{blk}}^{-1}E_v \\
+    &\quad \times \big(g^{-1}I_d + E_v^\top M_{\mathrm{blk}}^{-1} E_v\big)^{-1}E_v^\top M_{\mathrm{blk}}^{-1}.
+\end{split}
+\end{equation}
+Taking traces of $M_{\mathrm{blk}}^{-1} - (M_{\mathrm{blk}} + g E_v E_v^\top)^{-1}$ and using cyclic invariance proves~\eqref{eq:thm4_woodbury}. Rademacher tensors $Z \in \{-1,+1\}^{N \times d \times R}$ give $\mathbb{E}[Z_{v,:,:}Z_{v,:,:}^\top / R] = I_d$, yielding unbiased $\widehat{D}_{1,v}$ and $\widehat{D}_{2,v}$ via batched products $W_{\mathrm{LR}}Y K^\top$ in $\mathcal{O}(d|E|R)$ time and $d\times d$ solves in $\mathcal{O}(Nd^3)$ time.
+\end{proof}
+
+\normalsize
+\renewcommand{\IEEEbibitemsep}{0pt plus 0.1pt}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

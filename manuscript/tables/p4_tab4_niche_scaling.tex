@@ -1,0 +1,28 @@
+\begin{table*}[t]
+\centering
+\caption{Autonomous Stromal Niche Discovery (2\% Budget), Connected $10^6$-Cell Scaling, and Theorem 1 Contraction}
+\label{tab:p4_niche_scaling}
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}lrrrr|llrrr@{}}
+\toprule
+\multicolumn{5}{@{}l|}{\textbf{(a) 2\% Pin Enrichment (10-Cancer Mean)}} & \multicolumn{5}{@{}l}{\textbf{(b) Connected $10^4{\to}10^6$ Scaling \& Thm.\ 1 Bounds}} \\
+\midrule
+Pinning Policy & CAF & Imm. & Tum. & $\le 25\,\mu$m & Benchmark / Scale & Metric / Edges & Time (s) & VRAM (MB) & Bound / ISS \\
+\midrule
+\textbf{SPIC-MAS (Ours)} & \textbf{25.32\%} & 42.7\% & 21.3\% & 59.1\% & Scalar $N=10,000$ & 157,211 & 0.181 & 28.4 & $\mathcal{O}(|E|KR)$ \\
+Primal-Only SPIC & 23.81\% & 44.0\% & 21.8\% & 58.1\% & Scalar $N=100,000$ & 1,591,339 & 1.087 & 206.3 & $\mathcal{O}(|E|KR)$ \\
+Out-Degree ($18\,\mu$m) & 22.17\% & 46.4\% & 21.4\% & 65.7\% & Scalar $N=500,000$ & 7,988,544 & 5.209 & 1002.5 & $\mathcal{O}(|E|KR)$ \\
+Out-Degree (Raw) & 20.33\% & 49.6\% & 21.0\% & 64.1\% & Scalar $N=1,000,000$ & 15,995,290 & 10.128 & 1998.0 & $\mathcal{O}(|E|KR)$ \\
+CellChat ($18\,\mu$m) & 22.52\% & 48.5\% & 19.4\% & 52.7\% & Block 3-Ch $N=10^6$ & 15,995,290 & 11.846 & 3199.9 & $d=3, R=24$ \\
+CellChat (Raw) & 19.89\% & 50.8\% & 20.0\% & 50.5\% & Exact SM $N=3{,}000$ & 46,413 & 8.130 & 144.0 & Dense $\mathcal{O}(N^2)$ \\
+Fiedler Spectral & 22.80\% & 42.9\% & 20.6\% & 51.5\% & Thm.\ 1 Unpinned & $\mu_v=-0.028$ & $\ell_\infty\times$0.352 & --- & ISS=35.71 \\
+PageRank & 18.96\% & 49.7\% & 21.7\% & 65.5\% & Thm.\ 1 Random & $\mu_v=-0.028$ & $\ell_\infty\times$0.352 & --- & ISS=35.71 \\
+Uniform Grid & 20.84\% & 43.2\% & 25.2\% & 59.7\% & Thm.\ 1 OutDegree & $\mu_v=-0.028$ & $\ell_\infty\times$0.333 & --- & ISS=35.71 \\
+Tumor-Core Seed & 9.48\% & 71.0\% & 12.8\% & 60.4\% & Thm.\ 1 Fiedler & $\mu_v=-0.028$ & $\ell_\infty\times$0.269 & --- & ISS=35.71 \\
+Random & 16.72\% & 43.8\% & 29.5\% & 67.6\% & \textbf{Thm.\ 1 SPIC-MAS} & $\mu_v=-0.028$ & $\ell_\infty\times$0.199 & --- & ISS=35.61 \\
+Immune-Only & 0.00\% & 100.0\% & 0.0\% & 59.2\% &  & & & &  \\
+\bottomrule
+\end{tabular}
+\end{table*}

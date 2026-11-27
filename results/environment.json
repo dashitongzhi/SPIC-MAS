@@ -1,0 +1,6 @@
+{
+  "torch": "2.14.1+cu130",
+  "cuda": true,
+  "gpu": "Tesla T4",
+  "elapsed_sec": 437.92
+}
